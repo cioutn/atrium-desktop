@@ -90,7 +90,7 @@ public sealed partial class MainWindow
         LoupeToggle.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         Loupe.Visibility = index == 0 && HeroShown(index) && LoupeSwitch.IsOn ? Visibility.Visible : Visibility.Collapsed;
         // The design page reads wider than a settings page.
-        CenterStack.MaxWidth = _mains[index] == DesignStack ? 1280 : 1120;
+        CenterStack.MaxWidth = _mains[index] == DesignStack ? 1080 : _sides[index] == null ? 748 : 914;
         ArrangeInspector();
         if (!_windowLoaded) return;
         ActivatePageAfterLoad(index);
@@ -158,7 +158,21 @@ public sealed partial class MainWindow
 
     // The inspector: its own column when there is room for the workspace beside it, else folded
     // under the workspace (the groups move, keeping their state).
-    private const double FoldBelow = 900;
+    private const double FoldBelow = 842;
+
+    private void OnToggleSection(object sender, RoutedEventArgs e)
+    {
+        var group = ReferenceEquals(sender, OpticsButton) ? FineOptics : ReferenceEquals(sender, InteractionButton) ? DockInteraction : DockLayout;
+        SetSectionExpanded(group, group.Visibility != Visibility.Visible);
+    }
+
+    private void SetSectionExpanded(StackPanel group, bool expanded)
+    {
+        group.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        var chevron = group == FineOptics ? OpticsChevron : group == DockInteraction ? InteractionChevron : LayoutChevron;
+        chevron.Glyph = expanded ? "\uE70E" : "\uE70D";
+        if (expanded) Loc.Localize(group);
+    }
 
     private void OnContentSizeChanged(object sender, SizeChangedEventArgs e)
     {
@@ -183,7 +197,15 @@ public sealed partial class MainWindow
     private void ArrangeInspector()
     {
         bool has = _sides.Length > _page && _sides[_page] != null;
-        InspectorPane.Visibility = has && !_folded ? Visibility.Visible : Visibility.Collapsed;
+        bool beside = has && !_folded;
+        InspectorPane.Visibility = beside ? Visibility.Visible : Visibility.Collapsed;
+
+        // Split the existing gutter around the scrollbar without narrowing the preview.
+        // Its 1 DIP line sits 3 DIP inside the viewport, halfway across the 34 DIP gap.
+        double inset = beside ? 14 : 0;
+        var margin = CenterStack.Margin;
+        CenterScroll.Margin = new Thickness(0, 0, inset, 0);
+        CenterStack.Margin = new Thickness(margin.Left, margin.Top, margin.Left - inset, margin.Bottom);
         FoldedInspector.Visibility = has && _folded ? Visibility.Visible : Visibility.Collapsed;
     }
 

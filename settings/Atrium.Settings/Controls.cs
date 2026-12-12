@@ -14,7 +14,7 @@ public static class Tokens
 
     public static bool Dark { get; private set; } = Application.Current.RequestedTheme == ApplicationTheme.Dark;
 
-    private static Microsoft.UI.Xaml.Media.Brush? Lookup(string key, bool dark)
+    internal static Microsoft.UI.Xaml.Media.Brush? Lookup(string key, bool dark)
     {
         var res = Application.Current.Resources;
         if (res.ThemeDictionaries.TryGetValue(dark ? "Dark" : "Light", out object? d) && d is ResourceDictionary rd && rd.TryGetValue(key, out object? t)
@@ -57,13 +57,13 @@ public static class Tokens
 // A sidebar entry: a glyph and a name, in the item's ink (white when chosen).
 public sealed partial class NavLabel : StackPanel
 {
-    private readonly FontIcon _icon = new() { FontSize = 16, Width = 22 };
-    private readonly TextBlock _text = new() { FontSize = 15, VerticalAlignment = VerticalAlignment.Center };
+    private readonly FontIcon _icon = new() { FontSize = 15, Width = 20 };
+    private readonly TextBlock _text = new() { FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
 
     public NavLabel()
     {
         Orientation = Orientation.Horizontal;
-        Spacing = 12;
+        Spacing = 10;
         Children.Add(_icon);
         Children.Add(_text);
     }
@@ -75,7 +75,12 @@ public sealed partial class NavLabel : StackPanel
 // A named switch; supporting help is available on hover.
 public sealed partial class ToggleTile : UserControl
 {
-    private readonly TextBlock _title = new() { Style = Res<Style>("RowTitleStyle"), VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _title = new()
+    {
+        Style = Res<Style>("RowTitleStyle"),
+        TextWrapping = TextWrapping.Wrap,
+        VerticalAlignment = VerticalAlignment.Center
+    };
 
     public ToggleSwitch Switch { get; } = new() { Style = Res<Style>("SwitchStyle") };
     public event RoutedEventHandler? Toggled;

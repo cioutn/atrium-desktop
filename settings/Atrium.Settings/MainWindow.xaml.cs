@@ -102,7 +102,9 @@ public sealed partial class MainWindow : Window, IDisposable
         AutomationProperties.SetAutomationId(ClockSecondsSwitch.Switch, "ClockSecondsSwitch");
         // Windows 10 (#106): no Mica there, and a bitmap decoded during the first frame takes its XAML
         // renderer down; the logos come once the window is up.
-        if (MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
+        if (DesktopAcrylicController.IsSupported()) SystemBackdrop = new DesktopAcrylicBackdrop();
+        else if (MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
+        else RootGrid.Background = Tokens.Brush("PageBrush");
         RootGrid.Loaded += (_, _) => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () =>
         {
             var logo = new BitmapImage(new Uri("ms-appx:///Assets/atrium-256.png"));
@@ -577,7 +579,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void UpdateBarModule()
     {
-        foreach (var part in new FrameworkElement[] { DockContent, DockLayout, SideNotify })
+        foreach (var part in new FrameworkElement[] { DockContent, DockLayout, DockInteraction, InteractionButton, DockLayoutButton, SideNotify })
         {
             part.Opacity = CurrentSettings.Bar ? 1 : 0.45;
             part.IsHitTestVisible = CurrentSettings.Bar;
@@ -900,7 +902,7 @@ public sealed partial class MainWindow : Window, IDisposable
         // The footer's top in the list's coordinates; the list's end can scroll up past it.
         float footerTop = (float)SidebarFooter.TransformToVisual(NavHost).TransformPoint(default).Y;
         float clear = size.Y - footerTop + SidebarClearDip;
-        Nav.Padding = new Thickness(0, 0, 12, Math.Max(0, clear + SidebarFadeDip)); // the list's end comes to rest above the fade
+        Nav.Padding = new Thickness(0, 0, 4, Math.Max(0, clear + SidebarFadeDip)); // the list's end comes to rest above the fade
         float end = footerTop - SidebarClearDip, start = end - SidebarFadeDip;
         if (!animate || _navFadeTop < 0)
         {

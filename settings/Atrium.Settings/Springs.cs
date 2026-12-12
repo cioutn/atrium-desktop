@@ -139,28 +139,41 @@ public sealed partial class SegmentTrack : Grid
     private RadioButton? _at;
     private bool _ready;
 
+    // Four long translated labels can exceed the inspector even with compact padding.
+    public bool WrapPairs { get; set; }
+
     public SegmentTrack()
     {
         Background = Tokens.Brush("FillBrush");
+        _pill.Background = Tokens.Brush("SegmentSelectedBrush");
         CornerRadius = new CornerRadius(15);
         Padding = new Thickness(2);
         VerticalAlignment = VerticalAlignment.Center;
         HorizontalAlignment = HorizontalAlignment.Left;
-        _pill.Background = Tokens.Brush("SegmentSelectedBrush");
         _pill.BorderBrush = Tokens.Brush("AccentBrush");
         _pill.RenderTransform = _move;
         Children.Add(_pill); // before the XAML children: it sits behind them
-        Loaded += (_, _) => Setup();
-        Unloaded += (_, _) =>
-        {
-            if (!_ticking) return;
-            CompositionTarget.Rendering -= Tick;
-            _ticking = false;
-        };
+        Loaded += (_, _) => { RefreshTrackTheme(); Setup(); };
+        ActualThemeChanged += (_, _) => RefreshTrackTheme();
+        Unloaded += (_, _) => StopSlide();
         // A choice made while the track was hidden (not laid out) could not be measured: the outline
         // goes to it once the track is laid out or comes into view.
         SizeChanged += (_, _) => Sync();
         EffectiveViewportChanged += (_, _) => Sync();
+    }
+
+    private void StopSlide()
+    {
+        if (!_ticking) return;
+        CompositionTarget.Rendering -= Tick;
+        _ticking = false;
+    }
+
+    private void RefreshTrackTheme()
+    {
+        bool dark = ActualTheme == ElementTheme.Dark;
+        ContinuousCorners.SetPaint(this, Tokens.Lookup("FillBrush", dark));
+        ContinuousCorners.SetPaint(_pill, Tokens.Lookup("SegmentSelectedBrush", dark));
     }
 
     private void Sync()
@@ -186,6 +199,45 @@ public sealed partial class SegmentTrack : Grid
             rb.SizeChanged += (_, _) => { if (rb == _at && !_ticking) MoveTo(rb, false); };
         }
         SetColumnSpan(_pill, Math.Max(1, col));
+        if (WrapPairs && col == 4 && Parent is StackPanel row)
+        {
+            var buttons = Children.OfType<RadioButton>().ToArray();
+            foreach (var button in buttons) button.HorizontalAlignment = HorizontalAlignment.Stretch;
+
+            void Fit()
+            {
+                if (row.ActualWidth <= 0 || buttons.Any(b => b.DesiredSize.Width <= 0)) return;
+                double available = row.ActualWidth - row.Padding.Left - row.Padding.Right;
+                double needed = buttons.Sum(b => b.DesiredSize.Width) + Padding.Left + Padding.Right;
+                bool wrap = needed > available;
+                if (wrap == (RowDefinitions.Count > 0)) return;
+                // Stop a slide targeting the old column before moving the selection to a new row.
+                StopSlide();
+                RowDefinitions.Clear();
+                if (wrap)
+                {
+                    RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                }
+                for (int i = 0; i < buttons.Length; ++i)
+                {
+                    SetRow(buttons[i], wrap ? i / 2 : 0);
+                    SetColumn(buttons[i], wrap ? i % 2 : i);
+                }
+                if (_at != null) SetRow(_pill, GetRow(_at));
+                DispatcherQueue.TryEnqueue(() => { UpdateLayout(); Sync(); });
+            }
+            // Folding reparents the inspector. A slide can be interrupted even if the
+            // labels still fit in one row and the track itself never changes size.
+            row.SizeChanged += (_, _) =>
+            {
+                StopSlide();
+                Fit();
+                Sync();
+            };
+            SizeChanged += (_, _) => Fit();
+            Fit();
+        }
         var on = Children.OfType<RadioButton>().FirstOrDefault(r => r.IsChecked == true);
         if (on != null) MoveTo(on, false);
     }
@@ -199,6 +251,12 @@ public sealed partial class SegmentTrack : Grid
     private void MoveTo(RadioButton rb, bool animate)
     {
         _at = rb;
+        if (WrapPairs && GetRow(_pill) != GetRow(rb))
+        {
+            StopSlide();
+            SetRow(_pill, GetRow(rb));
+            animate = false;
+        }
         if (!_ready || rb.ActualWidth <= 0) return;
         _toX = rb.TransformToVisual(this).TransformPoint(default).X - Padding.Left;
         _toW = rb.ActualWidth;
@@ -225,8 +283,7 @@ public sealed partial class SegmentTrack : Grid
         if (Math.Abs(_toX - _x) < 0.2 && Math.Abs(_toW - _w) < 0.2)
         {
             _x = _toX; _w = _toW;
-            CompositionTarget.Rendering -= Tick;
-            _ticking = false;
+            StopSlide();
         }
         Apply();
     }

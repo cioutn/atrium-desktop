@@ -5,64 +5,86 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:Atrium.Settings">
 
-    <StackPanel x:Name="RootStack" Spacing="28">
+    <StackPanel x:Name="RootStack" Spacing="22">
         <StackPanel>
-            <TextBlock Text="Language" Style="{StaticResource SectionStyle}" />
-            <Border Style="{StaticResource TileStyle}">
-                <StackPanel Spacing="10">
-                    <TextBlock Text="Interface language" Style="{StaticResource RowTitleStyle}" />
-                    <ComboBox x:Name="LanguagePicker" HorizontalAlignment="Stretch" SelectionChanged="OnLanguageChanged"
-                              AutomationProperties.Name="Interface language">
-                        <ComboBoxItem Content="Follow system" Tag="auto" />
-                        <ComboBoxItem Content="Chinese (Simplified)" Tag="zh-Hans" />
-                        <ComboBoxItem Content="English" Tag="en" />
-                    </ComboBox>
+            <TextBlock Text="General" Style="{StaticResource SectionStyle}" />
+            <Border Style="{StaticResource GroupStyle}" Padding="14,3">
+                <StackPanel>
+                    <Grid ColumnSpacing="16" Margin="4,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Interface language" Style="{StaticResource RowTitleStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <ComboBox x:Name="LanguagePicker" Grid.Column="1" Width="196" HorizontalAlignment="Right"
+                                  SelectionChanged="OnLanguageChanged" AutomationProperties.Name="Interface language">
+                            <ComboBoxItem Content="Follow system" Tag="auto" />
+                        </ComboBox>
+                    </Grid>
                 </StackPanel>
             </Border>
         </StackPanel>
         <StackPanel>
-            <TextBlock Text="Windows" Style="{StaticResource SectionStyle}" />
-            <StackPanel>
-                <StackPanel Spacing="12">
-                    <local:ToggleTile x:Name="StartupSwitch" Title="Start with Windows" SwitchName="Start with Windows"
+            <TextBlock Text="Startup" Style="{StaticResource SectionStyle}" />
+            <Border Style="{StaticResource GroupStyle}" Padding="14,3">
+                <StackPanel>
+                    <local:ToggleTile Flat="True" x:Name="StartupSwitch" Title="Start with Windows" SwitchName="Start with Windows"
                                       Toggled="OnStartupToggled" />
-                    <Border Style="{StaticResource TileStyle}">
-                        <StackPanel Spacing="8">
-                            <TextBlock Text="Startup method" Style="{StaticResource RowTitleStyle}" />
-                            <ComboBox x:Name="StartupMethodPicker" HorizontalAlignment="Stretch"
-                                      SelectionChanged="OnStartupMethodChanged" AutomationProperties.Name="Startup method">
-                                <ComboBoxItem Content="Registry Run" Tag="run" />
-                                <ComboBoxItem Content="Windows Scheduled Task" Tag="task" />
-                            </ComboBox>
-                        </StackPanel>
-                    </Border>
+                    <Border Height="1" Margin="4,0" Background="{ThemeResource SeparatorBrush}" />
+                    <Grid ColumnSpacing="16" Margin="4,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Startup method" Style="{StaticResource RowTitleStyle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <ComboBox x:Name="StartupMethodPicker" Grid.Column="1" Width="196" HorizontalAlignment="Right"
+                                  SelectionChanged="OnStartupMethodChanged" AutomationProperties.Name="Startup method">
+                            <ComboBoxItem Content="Registry Run" Tag="run" />
+                            <ComboBoxItem Content="Windows Scheduled Task" Tag="task" />
+                        </ComboBox>
+                    </Grid>
                 </StackPanel>
-                <TextBlock x:Name="StartupNote" Style="{StaticResource FootnoteStyle}" Margin="16,8,16,0"
-                           Text="Start Atrium when you sign in to Windows. Registry Run is the default; Windows Scheduled Task creates a standard-user logon task without UAC prompts, though some security tools may prompt when creating it." />
-                <local:ResponsiveGrid Margin="0,12,0,0" MinCellWidth="280" Gap="12" StretchLastRow="True">
-                    <local:ToggleTile x:Name="HideTaskbarSwitch" Title="Hide the system taskbar" SwitchName="Hide the system taskbar"
+            </Border>
+        </StackPanel>
+        <StackPanel>
+            <TextBlock Text="Taskbar" Style="{StaticResource SectionStyle}" />
+            <Border Style="{StaticResource GroupStyle}" Padding="14,3">
+                <StackPanel>
+                    <local:ToggleTile Flat="True" x:Name="HideTaskbarSwitch" Title="Hide the system taskbar" SwitchName="Hide the system taskbar"
                                       Toggled="OnHideTaskbarToggled"
                                       Note="Keep only the Atrium bar. Windows' taskbar returns when this is turned off or Atrium quits; system shortcuts such as the Windows key keep working." />
-                    <local:ToggleTile x:Name="KeepTaskbarWindowSwitch" Title="Keep the taskbar window" SwitchName="Keep the taskbar window"
+                    <Border Height="1" Margin="4,0" Background="{ThemeResource SeparatorBrush}" />
+                    <local:ToggleTile Flat="True" x:Name="KeepTaskbarWindowSwitch" Title="Keep the taskbar window" SwitchName="Keep the taskbar window"
                                       Toggled="OnKeepTaskbarWindowToggled"
                                       Note="Hide Windows' taskbar by making it transparent and click-through instead of hiding its window. Turn this on if floating tools such as an input method's status bar or a speed-up ball disappear while Atrium runs." />
-                    <local:ToggleTile x:Name="PeekSwitch" Title="Peek at windows" SwitchName="Peek at windows"
+                    <Border Height="1" Margin="4,0" Background="{ThemeResource SeparatorBrush}" />
+                    <local:ToggleTile Flat="True" x:Name="PeekSwitch" Title="Peek at windows" SwitchName="Peek at windows"
                                       Toggled="OnPeekToggled"
                                       Note="Rest the pointer on a window's picture in the bar's preview to see that window where it is, with the other windows faded." />
-                    <local:ToggleTile x:Name="HideBannersSwitch" Title="Hide system banners" SwitchName="Hide system banners"
+                    <Border Height="1" Margin="4,0" Background="{ThemeResource SeparatorBrush}" />
+                    <local:ToggleTile Flat="True" x:Name="HideBannersSwitch" Title="Hide system banners" SwitchName="Hide system banners"
                                       Toggled="OnHideBannersToggled"
                                       Note="Turns on Windows' Do Not Disturb; notifications still appear as Atrium cards. Restored when turned off or Atrium quits." />
-                    <local:ToggleTile x:Name="WinKeySwitch" Title="Win key opens Start menu" SwitchName="Win key opens Start menu"
-                                      Toggled="OnWinKeyToggled" />
-                    <local:ToggleTile x:Name="WinNumbersSwitch" Title="Win + number opens apps" SwitchName="Win + number opens apps"
-                                      Toggled="OnWinNumbersToggled" />
-                    <local:ToggleTile x:Name="RemoteVisibleSwitch" Title="Remote control compatibility" SwitchName="Remote control compatibility"
+                    <Border Height="1" Margin="4,0" Background="{ThemeResource SeparatorBrush}" />
+                    <local:ToggleTile Flat="True" x:Name="RemoteVisibleSwitch" Title="Remote control compatibility" SwitchName="Remote control compatibility"
                                       Toggled="OnRemoteVisibleToggled" />
-                    <local:ToggleTile x:Name="PauseDuringGamesSwitch" Title="Pause Atrium during games" SwitchName="Pause Atrium during games"
+                    <local:ToggleTile Flat="True" x:Name="PauseDuringGamesSwitch" Title="Pause Atrium during games" SwitchName="Pause Atrium during games"
                                       Toggled="OnPauseDuringGamesToggled"
                                       Note="Suspend Atrium's taskbar, menus, widgets, Stage Manager, and Win-key shortcuts and restore Windows' taskbar while a game runs; Atrium resumes automatically when the game exits." />
-                </local:ResponsiveGrid>
-            </StackPanel>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+        <StackPanel>
+            <TextBlock Text="Keyboard" Style="{StaticResource SectionStyle}" />
+            <Border Style="{StaticResource GroupStyle}" Padding="14,3">
+                <StackPanel>
+                    <local:ToggleTile Flat="True" x:Name="WinKeySwitch" Title="Win key opens Start menu" SwitchName="Win key opens Start menu"
+                                      Toggled="OnWinKeyToggled" />
+                    <Border Height="1" Margin="4,0" Background="{ThemeResource SeparatorBrush}" />
+                    <local:ToggleTile Flat="True" x:Name="WinNumbersSwitch" Title="Win + number opens apps" SwitchName="Win + number opens apps"
+                                      Toggled="OnWinNumbersToggled" />
+                </StackPanel>
+            </Border>
         </StackPanel>
         <StackPanel x:Name="AdminSection">
             <TextBlock Text="Administrator privileges" Style="{StaticResource SectionStyle}" />

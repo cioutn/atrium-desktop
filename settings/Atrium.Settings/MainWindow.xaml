@@ -8,15 +8,16 @@
     <!-- Three columns (DESIGN.md §8): the sidebar on the window's material; the workspace (live preview,
          the page's main choices) scrolling on its own; the inspector (the page's other parameters) on the right,
          scrolling on its own. A narrow window folds the inspector under the workspace (OnContentSizeChanged). -->
-    <Grid x:Name="RootGrid">
+    <Grid x:Name="RootGrid" Background="{ThemeResource ShellWash}">
         <Grid.RowDefinitions><RowDefinition Height="56" /><RowDefinition Height="*" /></Grid.RowDefinitions>
-        <Grid.ColumnDefinitions><ColumnDefinition Width="256" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="236" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
         <!-- Both scrolling columns start below this fixed title bar. -->
-        <Border Grid.ColumnSpan="2" Background="{ThemeResource PageBrush}" BorderBrush="{ThemeResource CardStrokeBrush}" BorderThickness="0,0,0,1">
+        <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{ThemeResource ShellTint}" IsHitTestVisible="False" />
+        <Border Grid.ColumnSpan="2" Background="Transparent">
             <Grid ColumnSpacing="16">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="144" /></Grid.ColumnDefinitions>
                 <Grid x:Name="AppTitleBar" Background="Transparent">
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="256" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="236" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" Spacing="10" Margin="22,0,0,0" VerticalAlignment="Center">
                         <Image x:Name="TitleLogo" Width="26" Height="26" />
                         <TextBlock Text="Atrium" FontFamily="{StaticResource TitleFont}" FontSize="16" VerticalAlignment="Center" />
@@ -36,9 +37,10 @@
         <!-- ============ Sidebar ============ -->
         <!-- The list scrolls under the footer (the core's state, an update), which a gradient mask on the
              list keeps clear (MainWindow.xaml.cs); the mask grows with the footer. -->
-        <Grid Grid.Row="1" Padding="12,16,12,0">
+        <Grid Grid.Row="1" Margin="16,6,0,20" Padding="10,12,6,0" CornerRadius="24"
+              local:ContinuousCorners.Paint="{ThemeResource PaneGlass}" local:ContinuousCorners.Edge="{ThemeResource PaneRim}" BorderThickness="1">
             <Grid x:Name="NavHost">
-                <ListView x:Name="Nav" SelectionMode="Single" SelectionChanged="OnNavChanged" Padding="0,0,12,0"
+                <ListView x:Name="Nav" SelectionMode="Single" SelectionChanged="OnNavChanged" Padding="0,0,4,0"
                           AutomationProperties.Name="Navigation" ItemContainerStyle="{StaticResource NavItemStyle}">
                     <!-- Sections: the glass and its shape; the bar's features in the bar's order, left to right (Launchpad,
                          Spotlight, File Stacks and Now Playing are added by MainWindow.Extras.cs); the modules; the rest. -->
@@ -67,7 +69,7 @@
                 </ListView>
             </Grid>
 
-            <StackPanel x:Name="SidebarFooter" VerticalAlignment="Bottom" Spacing="4" Margin="10,0,18,18">
+            <StackPanel x:Name="SidebarFooter" VerticalAlignment="Bottom" Spacing="4" Margin="10,0,12,16">
                 <Button x:Name="UpdateAvailableButton" Content="Update available" Visibility="Collapsed"
                         HorizontalAlignment="Stretch" Margin="0,0,0,10"
                         Style="{StaticResource PrimaryButtonStyle}" Click="OnOpenUpdate"
@@ -87,7 +89,7 @@
         </Grid>
 
         <!-- ============ Workspace + inspector ============ -->
-        <Grid x:Name="ContentGrid" Grid.Row="1" Grid.Column="1" Background="{ThemeResource PageBrush}" SizeChanged="OnContentSizeChanged">
+        <Grid x:Name="ContentGrid" Grid.Row="1" Grid.Column="1" Background="Transparent" SizeChanged="OnContentSizeChanged">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
 
             <!-- ======== Workspace ======== -->
@@ -97,20 +99,23 @@
                     <TextBlock x:Name="PageTitle" Style="{StaticResource LargeTitleStyle}" Margin="2,2,0,-4" />
                     <!-- Material: whose glass the page adjusts (MainWindow.MaterialTargets.cs) -->
                     <StackPanel x:Name="MaterialTargetBar" Spacing="12" Visibility="Collapsed">
-                        <local:SegmentTrack x:Name="MaterialTargets" HorizontalAlignment="Left">
-                            <RadioButton GroupName="materialtarget" Content="Global" Tag="Global" Style="{StaticResource SegmentStyle}"
-                                         Checked="OnMaterialTargetChecked" IsChecked="True" />
-                            <RadioButton GroupName="materialtarget" Content="Taskbar" Tag="Taskbar" Style="{StaticResource SegmentStyle}"
-                                         Checked="OnMaterialTargetChecked" />
-                            <RadioButton GroupName="materialtarget" Content="Start menu" Tag="Start" Style="{StaticResource SegmentStyle}"
-                                         Checked="OnMaterialTargetChecked" />
-                            <RadioButton GroupName="materialtarget" Content="Launchpad" Tag="Launchpad" Style="{StaticResource SegmentStyle}"
-                                         Checked="OnMaterialTargetChecked" />
-                            <RadioButton GroupName="materialtarget" Content="Spotlight" Tag="Spotlight" Style="{StaticResource SegmentStyle}"
-                                         Checked="OnMaterialTargetChecked" />
-                            <RadioButton GroupName="materialtarget" Content="Widgets" Tag="Widgets" Style="{StaticResource SegmentStyle}"
-                                         Checked="OnMaterialTargetChecked" />
-                        </local:SegmentTrack>
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Enabled"
+                                VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                            <local:SegmentTrack x:Name="MaterialTargets" HorizontalAlignment="Left">
+                                <RadioButton GroupName="materialtarget" Content="Global" Tag="Global" Style="{StaticResource SegmentStyle}"
+                                             Checked="OnMaterialTargetChecked" IsChecked="True" />
+                                <RadioButton GroupName="materialtarget" Content="Taskbar" Tag="Taskbar" Style="{StaticResource SegmentStyle}"
+                                             Checked="OnMaterialTargetChecked" />
+                                <RadioButton GroupName="materialtarget" Content="Start menu" Tag="Start" Style="{StaticResource SegmentStyle}"
+                                             Checked="OnMaterialTargetChecked" />
+                                <RadioButton GroupName="materialtarget" Content="Launchpad" Tag="Launchpad" Style="{StaticResource SegmentStyle}"
+                                             Checked="OnMaterialTargetChecked" />
+                                <RadioButton GroupName="materialtarget" Content="Spotlight" Tag="Spotlight" Style="{StaticResource SegmentStyle}"
+                                             Checked="OnMaterialTargetChecked" />
+                                <RadioButton GroupName="materialtarget" Content="Widgets" Tag="Widgets" Style="{StaticResource SegmentStyle}"
+                                             Checked="OnMaterialTargetChecked" />
+                            </local:SegmentTrack>
+                        </ScrollViewer>
                         <TextBlock x:Name="MaterialGlobalNote" Style="{StaticResource FootnoteStyle}" Margin="4,0,0,0" TextWrapping="Wrap"
                                    Text="The global material is for every surface that uses it, and for the popups not listed here: notifications, the Control centre, the tray, the calendar and menus." />
                         <local:ToggleTile x:Name="FollowGlobalSwitch" Title="Use the global material" SwitchName="Use the global material"
@@ -119,7 +124,7 @@
                     </StackPanel>
                     <!-- The live preview: the glass bar over the photo (material, shape, dock) -->
                     <StackPanel x:Name="HeroBlock" Spacing="10">
-                        <Border x:Name="HeroFrame" Height="360" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnHeroSizeChanged">
+                        <Border x:Name="HeroFrame" Height="360" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnHeroSizeChanged">
                             <Grid>
                                 <Canvas x:Name="HeroCanvas" />
                                 <Border x:Name="Loupe" Width="232" Height="148" HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -132,7 +137,7 @@
                                         </Border>
                                     </Grid>
                                 </Border>
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                         <Grid ColumnSpacing="12">
@@ -251,7 +256,7 @@
 
                     <!-- ==== Notifications: the cards as they pop up ==== -->
                     <StackPanel x:Name="MainNotify" Visibility="Collapsed" Spacing="10">
-                        <Border x:Name="NotifyStage" Height="340" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnNotifyStageSizeChanged">
+                        <Border x:Name="NotifyStage" Height="340" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnNotifyStageSizeChanged">
                             <Grid>
                                 <Canvas x:Name="NotifyBar" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" />
                                 <Canvas x:Name="NotifyCards" HorizontalAlignment="Left" VerticalAlignment="Top">
@@ -295,7 +300,7 @@
                                         </Grid>
                                     </Border>
                                 </Canvas>
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                         <Grid ColumnSpacing="12">
@@ -347,34 +352,34 @@
 
                     <!-- ==== The bar's parts: the start menu, the tray, the status entry, the time; a preview each ==== -->
                     <StackPanel x:Name="MainStart" Visibility="Collapsed" Spacing="10">
-                        <Border x:Name="StartStage" Height="520" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
+                        <Border x:Name="StartStage" Height="520" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
                             <Grid>
                                 <Canvas x:Name="StartCanvas" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                     </StackPanel>
                     <StackPanel x:Name="MainTray" Visibility="Collapsed" Spacing="10">
-                        <Border x:Name="TrayStage" Height="520" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
+                        <Border x:Name="TrayStage" Height="520" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
                             <Grid>
                                 <Canvas x:Name="TrayCanvas" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                     </StackPanel>
                     <StackPanel x:Name="MainIme" Visibility="Collapsed" Spacing="10">
-                        <Border x:Name="ImeStage" Height="520" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
+                        <Border x:Name="ImeStage" Height="520" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
                             <Grid>
                                 <Canvas x:Name="ImeCanvas" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                     </StackPanel>
                     <StackPanel x:Name="MainStatus" Visibility="Collapsed" Spacing="10">
-                        <Border x:Name="StatusStage" Height="520" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
+                        <Border x:Name="StatusStage" Height="520" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
                             <Grid>
                                 <Canvas x:Name="StatusCanvas" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                         <!-- The control centre's optional modules in rows (controlRows): a layout for each row, a module for each place -->
@@ -384,10 +389,10 @@
                         </StackPanel>
                     </StackPanel>
                     <StackPanel x:Name="MainClock" Visibility="Collapsed" Spacing="10">
-                        <Border x:Name="ClockStage" Height="520" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
+                        <Border x:Name="ClockStage" Height="520" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnModuleStageSizeChanged">
                             <Grid>
                                 <Canvas x:Name="ClockCanvas" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                     </StackPanel>
@@ -398,12 +403,12 @@
                     <!-- ==== Widgets: the desktop's layout, and the gallery ==== -->
                     <StackPanel x:Name="MainWidgets" Visibility="Collapsed" Spacing="26">
                         <StackPanel x:Name="WidgetMapBlock" Spacing="10">
-                            <Border x:Name="WidgetStage" Height="320" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnWidgetStageSizeChanged">
+                            <Border x:Name="WidgetStage" Height="320" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnWidgetStageSizeChanged">
                                 <Grid>
                                     <Viewbox Stretch="Fill">
                                         <Canvas x:Name="WidgetMap" Width="1" Height="1" />
                                     </Viewbox>
-                                    <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                    <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                                 </Grid>
                             </Border>
                             <TextBlock x:Name="WidgetMapCaption" Style="{StaticResource FootnoteStyle}" Margin="4,0,0,0" />
@@ -439,10 +444,10 @@
 
                     <!-- ==== Stage Manager: the desktop with its strip, cards that swap when clicked ==== -->
                     <StackPanel x:Name="MainStage" Visibility="Collapsed" Spacing="10">
-                        <Border x:Name="StagePreview" Height="380" CornerRadius="28" Background="#FFCBD3DD" SizeChanged="OnStagePreviewSizeChanged">
+                        <Border x:Name="StagePreview" Height="380" CornerRadius="18" Background="#FFCBD3DD" SizeChanged="OnStagePreviewSizeChanged">
                             <Grid>
                                 <Canvas x:Name="StageCanvas" HorizontalAlignment="Left" VerticalAlignment="Top" />
-                                <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
+                                <Border CornerRadius="18" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                         <Grid>
@@ -519,8 +524,9 @@
             </ScrollViewer>
 
             <!-- ======== Inspector ======== -->
-            <Grid x:Name="InspectorPane" Grid.Column="1" Width="320">
-                <Rectangle Width="1" HorizontalAlignment="Left" Fill="{ThemeResource SeparatorBrush}" />
+            <Grid x:Name="InspectorPane" Grid.Column="1" Width="276" VerticalAlignment="Top" Margin="0,16,22,28"
+                  local:ContinuousCorners.Paint="{ThemeResource PaneGlass}" CornerRadius="24"
+                  local:ContinuousCorners.Edge="{ThemeResource PaneRim}" BorderThickness="1">
                 <ScrollViewer x:Name="InspectorScroll" Style="{StaticResource PageStyle}" Margin="1,0,0,0">
                     <StackPanel x:Name="InspectorStack" Style="{StaticResource InspectorStackStyle}">
                         <!-- Material: the edge and the light -->
@@ -533,7 +539,14 @@
                                 </Grid>
                                 <StackPanel x:Name="EdgeRows" />
                             </StackPanel>
-                            <StackPanel>
+                            <Button x:Name="OpticsButton" Click="OnToggleSection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Padding="14,9" AutomationProperties.Name="Fine adjustments">
+                                <Grid>
+                                    <TextBlock Text="Fine adjustments" VerticalAlignment="Center" FontSize="14" />
+                                    <FontIcon x:Name="OpticsChevron" FontSize="12" Glyph="&#xE70D;" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Button>
+                            <StackPanel x:Name="FineOptics" Visibility="Collapsed">
                                 <Grid>
                                     <TextBlock Text="Lighting" Style="{StaticResource SectionStyle}" />
                                     <Button Style="{StaticResource ResetButtonStyle}" Tag="light" Click="OnGroupReset"
@@ -595,34 +608,6 @@
                                 <TextBlock Text="Show on the bar" Style="{StaticResource SectionStyle}" />
                                 <local:ToggleTile x:Name="RunningSwitch" Title="Running apps" SwitchName="Show running apps" Toggled="OnRunningToggled"
                                                   Flat="True" Note="After pinned apps, other running apps appear with a small dot below." />
-                                <local:ToggleTile x:Name="TaskbarAppVolumeSwitch" Title="Per-app volume on the taskbar"
-                                                  SwitchName="Per-app volume on the taskbar" Toggled="OnTaskbarAppVolumeToggled" Flat="True"
-                                                  Note="Scroll on an app icon to change its volume; Ctrl+click mutes it." />
-                                <StackPanel x:Name="TaskbarAppVolumeOptions" Visibility="Collapsed">
-                                    <StackPanel x:Name="TaskbarAppVolumeRows" />
-                                </StackPanel>
-                                <local:ToggleTile x:Name="ClickWindowPickerSwitch" Title="Click opens window picker"
-                                                  SwitchName="Click opens window picker" Toggled="OnClickWindowPickerToggled" Flat="True"
-                                                  Note="Left-clicking a multi-window app icon opens its window previews instead of cycling through windows." />
-                                <local:ToggleTile x:Name="TouchGesturesSwitch" Title="Touch gestures on the taskbar"
-                                                  SwitchName="Touch gestures on the taskbar" Toggled="OnTouchGesturesToggled" Flat="True"
-                                                  Note="Tap icons with larger hit targets, swipe inward for Start, swipe outward for Notifications, and scroll panels by touch." />
-                                <local:ToggleTile x:Name="GenieSwitch" Title="Genie effect" SwitchName="Minimize with the genie effect"
-                                                  Toggled="OnGenieToggled" Flat="True"
-                                                  Note="As on macOS, a window being minimized pours into its icon on the Atrium bar." />
-                                <StackPanel x:Name="GenieSpeedRow" Style="{StaticResource FlatRowStyle}" Visibility="Collapsed">
-                                    <TextBlock Text="Genie speed" Style="{StaticResource RowTitleStyle}" />
-                                    <local:SegmentTrack>
-                                        <RadioButton x:Name="GenieSpeedFastest" GroupName="geniespeed" Content="Fastest" Tag="fastest"
-                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
-                                        <RadioButton x:Name="GenieSpeedFast" GroupName="geniespeed" Content="Fast" Tag="fast"
-                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
-                                        <RadioButton x:Name="GenieSpeedNormal" GroupName="geniespeed" Content="Normal" Tag="normal"
-                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
-                                        <RadioButton x:Name="GenieSpeedSlow" GroupName="geniespeed" Content="Slow" Tag="slow"
-                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
-                                    </local:SegmentTrack>
-                                </StackPanel>
                                 <StackPanel Style="{StaticResource FlatRowStyle}">
                                     <TextBlock Text="Text color" Style="{StaticResource RowTitleStyle}" />
                                     <local:SegmentTrack>
@@ -637,11 +622,11 @@
                                 <StackPanel Style="{StaticResource FlatRowStyle}">
                                     <TextBlock Text="Visibility" Style="{StaticResource RowTitleStyle}" />
                                     <local:SegmentTrack>
-                                        <RadioButton x:Name="HideNever" GroupName="autohide" Content="Visible" Tag="never"
+                                        <RadioButton x:Name="HideNever" Padding="9,4,9,5" GroupName="autohide" Content="Visible" Tag="never"
                                                      Style="{StaticResource SegmentStyle}" Checked="OnAutoHideChecked" />
-                                        <RadioButton x:Name="HideFullscreen" GroupName="autohide" Content="Full screen" Tag="fullscreen"
+                                        <RadioButton x:Name="HideFullscreen" Padding="9,4,9,5" GroupName="autohide" Content="Full screen" Tag="fullscreen"
                                                      Style="{StaticResource SegmentStyle}" Checked="OnAutoHideChecked" />
-                                        <RadioButton x:Name="HideAlways" GroupName="autohide" Content="Always hidden" Tag="always"
+                                        <RadioButton x:Name="HideAlways" Padding="9,4,9,5" GroupName="autohide" Content="Always hidden" Tag="always"
                                                      Style="{StaticResource SegmentStyle}" Checked="OnAutoHideChecked" />
                                     </local:SegmentTrack>
                                 </StackPanel>
@@ -663,20 +648,66 @@
                                 <StackPanel Style="{StaticResource FlatRowStyle}">
                                     <TextBlock Text="Position" Style="{StaticResource RowTitleStyle}" />
                                     <local:SegmentTrack>
-                                        <RadioButton x:Name="EdgeBottom" GroupName="baredge" Content="Bottom" Tag="bottom" Style="{StaticResource SegmentStyle}"
+                                        <RadioButton x:Name="EdgeBottom" Padding="9,4,9,5" GroupName="baredge" Content="Bottom" Tag="bottom"
+                                                Style="{StaticResource SegmentStyle}"
                                                      Checked="OnBarEdgeChecked" />
-                                        <RadioButton x:Name="EdgeTop" GroupName="baredge" Content="Top" Tag="top" Style="{StaticResource SegmentStyle}"
+                                        <RadioButton x:Name="EdgeTop" Padding="9,4,9,5" GroupName="baredge" Content="Top" Tag="top"
+                                                Style="{StaticResource SegmentStyle}"
                                                      Checked="OnBarEdgeChecked" />
-                                        <RadioButton x:Name="EdgeLeft" GroupName="baredge" Content="Left side" Tag="left" Style="{StaticResource SegmentStyle}"
+                                        <RadioButton x:Name="EdgeLeft" Padding="9,4,9,5" GroupName="baredge" Content="Left side" Tag="left"
+                                                Style="{StaticResource SegmentStyle}"
                                                      Checked="OnBarEdgeChecked" />
-                                        <RadioButton x:Name="EdgeRight" GroupName="baredge" Content="Right side" Tag="right"
+                                        <RadioButton x:Name="EdgeRight" Padding="9,4,9,5" GroupName="baredge" Content="Right side" Tag="right"
                                                      Style="{StaticResource SegmentStyle}" Checked="OnBarEdgeChecked" />
                                     </local:SegmentTrack>
                                 </StackPanel>
                             </StackPanel>
-                            <StackPanel x:Name="DockLayout">
+                            <Button x:Name="InteractionButton" Click="OnToggleSection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Padding="14,9" AutomationProperties.Name="Interaction">
                                 <Grid>
-                                    <TextBlock Text="Icons and position" Style="{StaticResource SectionStyle}" />
+                                    <TextBlock Text="Interaction" VerticalAlignment="Center" FontSize="14" />
+                                    <FontIcon x:Name="InteractionChevron" FontSize="12" Glyph="&#xE70D;" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Button>
+                            <StackPanel x:Name="DockInteraction" Visibility="Collapsed">
+                                <local:ToggleTile x:Name="TaskbarAppVolumeSwitch" Title="Per-app volume on the taskbar"
+                                                  SwitchName="Per-app volume on the taskbar" Toggled="OnTaskbarAppVolumeToggled" Flat="True"
+                                                  Note="Scroll on an app icon to change its volume; Ctrl+click mutes it." />
+                                <StackPanel x:Name="TaskbarAppVolumeOptions" Visibility="Collapsed">
+                                    <StackPanel x:Name="TaskbarAppVolumeRows" />
+                                </StackPanel>
+                                <local:ToggleTile x:Name="ClickWindowPickerSwitch" Title="Click opens window picker"
+                                                  SwitchName="Click opens window picker" Toggled="OnClickWindowPickerToggled" Flat="True"
+                                                  Note="Left-clicking a multi-window app icon opens its window previews instead of cycling through windows." />
+                                <local:ToggleTile x:Name="TouchGesturesSwitch" Title="Touch gestures on the taskbar"
+                                                  SwitchName="Touch gestures on the taskbar" Toggled="OnTouchGesturesToggled" Flat="True"
+                                                  Note="Tap icons with larger hit targets, swipe inward for Start, swipe outward for Notifications, and scroll panels by touch." />
+                                <local:ToggleTile x:Name="GenieSwitch" Title="Genie effect" SwitchName="Minimize with the genie effect"
+                                                  Toggled="OnGenieToggled" Flat="True"
+                                                  Note="As on macOS, a window being minimized pours into its icon on the Atrium bar." />
+                                <StackPanel x:Name="GenieSpeedRow" Style="{StaticResource FlatRowStyle}" Visibility="Collapsed">
+                                    <TextBlock Text="Genie speed" Style="{StaticResource RowTitleStyle}" />
+                                    <local:SegmentTrack>
+                                        <RadioButton x:Name="GenieSpeedFastest" Padding="9,4,9,5" GroupName="geniespeed" Content="Fastest" Tag="fastest"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
+                                        <RadioButton x:Name="GenieSpeedFast" Padding="9,4,9,5" GroupName="geniespeed" Content="Fast" Tag="fast"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
+                                        <RadioButton x:Name="GenieSpeedNormal" Padding="9,4,9,5" GroupName="geniespeed" Content="Normal" Tag="normal"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
+                                        <RadioButton x:Name="GenieSpeedSlow" Padding="9,4,9,5" GroupName="geniespeed" Content="Slow" Tag="slow"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnGenieSpeedChecked" />
+                                    </local:SegmentTrack>
+                                </StackPanel>
+                            </StackPanel>
+                            <Button x:Name="DockLayoutButton" Click="OnToggleSection" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Padding="14,9" AutomationProperties.Name="Icons and position">
+                                <Grid>
+                                    <TextBlock Text="Icons and position" VerticalAlignment="Center" FontSize="14" />
+                                    <FontIcon x:Name="LayoutChevron" FontSize="12" Glyph="&#xE70D;" HorizontalAlignment="Right" />
+                                </Grid>
+                            </Button>
+                            <StackPanel x:Name="DockLayout" Visibility="Collapsed">
+                                <Grid>
                                     <Button Style="{StaticResource ResetButtonStyle}" Tag="dock" Click="OnGroupReset"
                                             AutomationProperties.Name="Restore icon and position defaults" />
                                 </Grid>

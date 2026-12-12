@@ -35,6 +35,8 @@ public sealed partial class SystemPage : UserControl
         PopulateLanguagePicker();
         StartupSwitch.IsEnabled = !CoreClient.Development;
         StartupMethodPicker.IsEnabled = !CoreClient.Development;
+        ToolTipService.SetToolTip(StartupMethodPicker,
+            Loc.T("Start Atrium when you sign in to Windows. Registry Run is the default; Windows Scheduled Task creates a standard-user logon task without UAC prompts, though some security tools may prompt when creating it."));
         if (CoreClient.Development)
         {
             string tip = Loc.T("Development builds do not change Windows startup.");

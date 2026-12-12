@@ -14,14 +14,16 @@
                               Note="A menu bar at the top of the main display, as on macOS: Atrium at the left opens these settings, the status and time are on the right. Maximized windows end below it." />
             <StackPanel Style="{StaticResource FlatRowStyle}">
                 <TextBlock Text="Menu bar style" Style="{StaticResource RowTitleStyle}" />
-                <local:SegmentTrack>
-                    <RadioButton x:Name="MenuBarLight" x:FieldModifier="internal" GroupName="menubarstyle" Content="Light" Tag="light"
+                <local:SegmentTrack WrapPairs="True">
+                    <RadioButton x:Name="MenuBarLight" x:FieldModifier="internal" GroupName="menubarstyle" Padding="10,4,10,5" Content="Light" Tag="light"
                                  Style="{StaticResource SegmentStyle}" />
-                    <RadioButton x:Name="MenuBarDark" x:FieldModifier="internal" GroupName="menubarstyle" Content="Dark" Tag="dark"
+                    <RadioButton x:Name="MenuBarDark" x:FieldModifier="internal" GroupName="menubarstyle" Padding="10,4,10,5" Content="Dark" Tag="dark"
                                  Style="{StaticResource SegmentStyle}" />
-                    <RadioButton x:Name="MenuBarTransparent" x:FieldModifier="internal" GroupName="menubarstyle" Content="Transparent" Tag="transparent"
+                    <RadioButton x:Name="MenuBarTransparent" x:FieldModifier="internal" GroupName="menubarstyle" Padding="10,4,10,5"
+                            Content="Transparent" Tag="transparent"
                                  Style="{StaticResource SegmentStyle}" />
-                    <RadioButton x:Name="MenuBarSystem" x:FieldModifier="internal" GroupName="menubarstyle" Content="Follow system" Tag="system"
+                    <RadioButton x:Name="MenuBarSystem" x:FieldModifier="internal" GroupName="menubarstyle" Padding="10,4,10,5" Content="Follow system"
+                            Tag="system"
                                  Style="{StaticResource SegmentStyle}" />
                 </local:SegmentTrack>
             </StackPanel>
