@@ -9,7 +9,7 @@
 // has the screen and the bar goes meanwhile. Three looks (menuBarStyle): light and dark (the
 // system's acrylic blur of what is behind, tinted), transparent (no backdrop; the ink follows what is
 // behind it region by region, as the bar's popups do: an invisible piece of the bar's glass measures it).
-// Everything is drawn in the one ink of the look, as macOS draws its menu bar.
+// App icons can use the same ink as the controls or keep their original colours.
 #pragma once
 
 #include "icon_image.h"
@@ -85,6 +85,9 @@ inline std::vector<std::wstring> ResolveMenuBarDisplays(bool menuBarOn, const st
     return out;
 }
 
+// Trim transparent padding and isolate the mark from a solid icon tile. Source pixels stay untouched.
+IconImage MenuBarMask(const IconImage& image);
+
 class MenuBar {
 public:
     explicit MenuBar(HINSTANCE instance, std::wstring display = {}, bool ownsSources = true);
@@ -93,7 +96,7 @@ public:
     MenuBar& operator=(const MenuBar&) = delete;
 
     // On or off, its look, its entries (kMenuBarItems ids) and the apps kept on it. UI thread.
-    void Apply(bool on, MenuBarStyle style, const std::vector<std::wstring>& items, const std::vector<PinnedApp>& apps);
+    void Apply(bool on, MenuBarStyle style, const std::vector<std::wstring>& items, const std::vector<PinnedApp>& apps, bool monochrome);
     bool On() const { return on_; }
     const std::wstring& DisplayOverride() const { return displayOverride_; }
     bool SetDisplayOverride(std::wstring display);
@@ -149,8 +152,9 @@ private:
         std::shared_ptr<const TrayIcon> tray;
     };
     struct SlotBitmapCache {
-        uint64_t trayVersion = 0;
-        bool hadTray = false;
+        IconImage source, mask, color;
+        float width = 14, height = 14;
+        uint64_t version = 0;
     };
 
     static constexpr UINT kMsgWeather = WM_APP + 1;
@@ -171,6 +175,7 @@ private:
     void Paint(Canvas& c);
     void PaintEntry(Canvas& c, const Item& it, D2D1_COLOR_F ink);
     void Layout();
+    float PrepareSlot(size_t slot);
     HMONITOR ResolveMonitor(MONITORINFO& mi) const;
     void Place(bool reRegister = false);
     void UpdateShown();
@@ -190,12 +195,10 @@ private:
     void WeatherChanged(); // a new reading from the weather source
     void StopRadios();
     void LoadAppIcons(); // the kept apps' icons, read on the thread pool
-    void ForgetAppBitmaps();
-    void PruneSlotBitmaps();
     int ItemAt(POINT px) const;
     bool SyncAppSlots();
     std::shared_ptr<const TrayIcon> TrayForSlot(size_t slot) const;
-    void PaintApp(Canvas& c, size_t slot, float cx, float mid);
+    void PaintApp(Canvas& c, size_t slot, float cx, float mid, D2D1_COLOR_F ink);
     void ArmHoverTip();
     void ShowHoverTip();
     void HideHoverTip();
@@ -217,6 +220,7 @@ private:
     ULONGLONG leftAt_ = 0;
     std::map<HWND, std::pair<int, ULONGLONG>> raises_;
     MenuBarStyle style_ = MenuBarStyle::Light; // as chosen
+    bool monochrome_ = true;
     bool systemLight_ = true;                  // Windows' theme, for MenuBarStyle::System
     MenuBarStyle Look() const { return style_ != MenuBarStyle::System ? style_ : systemLight_ ? MenuBarStyle::Light : MenuBarStyle::Dark; }
     std::vector<std::wstring> shownItems_;
@@ -249,7 +253,6 @@ private:
     std::vector<IconImage> appIcons_; // by apps_, once read (empty meanwhile)
     std::vector<AppSlot> appSlots_;   // expanded slots (N instances -> N slots)
     std::vector<SlotBitmapCache> slotBitmapCache_;
-    size_t cachedAppBitmapCount_ = 0;
     unsigned iconGen_ = 0; // a new list of apps: icons read anew
     std::unique_ptr<Surface> tooltip_;
     std::wstring hoverTipText_;
