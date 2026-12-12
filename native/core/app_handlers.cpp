@@ -619,15 +619,20 @@ void HandleUsbMessage()
     g_app.notes->Post(std::move(notice));
 }
 
+void ResumeCapture(HWND h)
+{
+    KillTimer(h, kCaptureResumeTimer);
+    ResetRemoteGlassSupport();
+    if (g_app.bar && g_app.displaysReady) {
+        Log(L"core: refreshing capture after resume or unlock");
+        ForBars([](Bar& bar) { bar.RestartCapture(); });
+    }
+}
+
 bool HandleHostTimer(HWND h, WPARAM w)
 {
     if (w == kCaptureResumeTimer) {
-        KillTimer(h, kCaptureResumeTimer);
-        ResetRemoteGlassSupport();
-        if (g_app.bar && g_app.displaysReady) {
-            Log(L"core: refreshing capture after resume or unlock");
-            ForBars([](Bar& bar) { bar.RestartCapture(); });
-        }
+        ResumeCapture(h);
         return true;
     }
     if (w == kReadyTimer)

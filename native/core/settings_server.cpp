@@ -81,6 +81,35 @@ struct ScopedEvent {
     ScopedEvent& operator=(const ScopedEvent&) = delete;
 };
 
+std::string RemoteGlassReply()
+{
+    const auto displays = ConnectedDisplays();
+    int available = 0;
+    for (const auto& display : displays)
+        if (RemoteGlassAvailable(display.monitor))
+            ++available;
+    json::JsonObject result;
+    result.SetNamedValue(L"op", json::JsonValue::CreateStringValue(L"remote-glass"));
+    result.SetNamedValue(L"total", json::JsonValue::CreateNumberValue(double(displays.size())));
+    result.SetNamedValue(L"available", json::JsonValue::CreateNumberValue(available));
+    return WideToUtf8(std::wstring(result.Stringify()));
+}
+
+std::string AddWidgetReply(HWND host, const json::JsonObject& o)
+{
+    // Not a settings change (no txn_: the UI thread may be waiting for it in Modify).
+    if (!host)
+        return Reply(L"error", L"no room for another widget");
+    std::wstring kind(o.GetNamedString(L"kind", L"")), size(o.GetNamedString(L"size", L"small"));
+    WidgetKind widgetKind;
+    WidgetSize widgetSize;
+    if (!DesktopWidgets::ParseNames(kind, size, widgetKind, widgetSize))
+        return Reply(L"error", L"unknown widget kind");
+    DWORD_PTR added = 0;
+    SendMessageTimeoutW(host, WM_ATRIUM_ADD_WIDGET, WPARAM(widgetKind), LPARAM(widgetSize), SMTO_ABORTIFHUNG, 3000, &added);
+    return added ? Reply(L"ok") : Reply(L"error", L"no room for another widget");
+}
+
 } // namespace
 
 std::wstring SettingsPipeName()
@@ -324,31 +353,10 @@ std::string SettingsServer::Handle(const std::string& request)
         return Reply(L"error", L"malformed request");
     std::wstring op(o.GetNamedString(L"op", L""));
 
-    if (op == L"remote-glass") {
-        const auto displays = ConnectedDisplays();
-        int available = 0;
-        for (const auto& display : displays)
-            if (RemoteGlassAvailable(display.monitor))
-                ++available;
-        json::JsonObject result;
-        result.SetNamedValue(L"op", json::JsonValue::CreateStringValue(L"remote-glass"));
-        result.SetNamedValue(L"total", json::JsonValue::CreateNumberValue(double(displays.size())));
-        result.SetNamedValue(L"available", json::JsonValue::CreateNumberValue(available));
-        return WideToUtf8(std::wstring(result.Stringify()));
-    }
-    if (op == L"add-widget") {
-        // Not a settings change (no txn_: the UI thread may be waiting for it in Modify).
-        if (!host_)
-            return Reply(L"error", L"no room for another widget");
-        std::wstring kind(o.GetNamedString(L"kind", L"")), size(o.GetNamedString(L"size", L"small"));
-        WidgetKind widgetKind;
-        WidgetSize widgetSize;
-        if (!DesktopWidgets::ParseNames(kind, size, widgetKind, widgetSize))
-            return Reply(L"error", L"unknown widget kind");
-        DWORD_PTR added = 0;
-        SendMessageTimeoutW(host_, WM_ATRIUM_ADD_WIDGET, WPARAM(widgetKind), LPARAM(widgetSize), SMTO_ABORTIFHUNG, 3000, &added);
-        return added ? Reply(L"ok") : Reply(L"error", L"no room for another widget");
-    }
+    if (op == L"remote-glass")
+        return RemoteGlassReply();
+    if (op == L"add-widget")
+        return AddWidgetReply(host_, o);
     if (std::optional<std::string> reply = HandlePick(op, o))
         return *reply;
 
