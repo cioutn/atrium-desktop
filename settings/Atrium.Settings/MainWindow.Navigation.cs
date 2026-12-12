@@ -136,6 +136,7 @@ public sealed partial class MainWindow
         }
         if (_mains[index] == MainStage) ShowStagePreview(true);
         if (_mains[index] == MainDisplays) RefreshDisplays();
+        WatchGlass(_mains[index] == MainSystem);
         if (_mains[index] == MainSystem) EnsureAdminCard();
         if (_mains[index] == MainMenuBar) RefreshMenuBarPreview();
         if (index >= 10) EnterModulePage(index);

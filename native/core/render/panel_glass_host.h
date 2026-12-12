@@ -49,7 +49,7 @@ inline DWORD ComputeIdleWaitTimeoutMs(bool anyScreenPaused, bool desktopBackdrop
     return desktopBackdropPending ? 1000 : INFINITE;
 }
 
-GlassParams ParamsFor(const Settings& s, float scale, float insetDip = 14.f, MaterialSurface surface = MaterialSurface::Global);
+GlassParams ParamsFor(const Settings& s, float scale, float insetDip = 14.f, MaterialSurface surface = MaterialSurface::Global, bool alphaFallback = false);
 float GlassLuma(const Settings& s, float backdrop, MaterialSurface surface = MaterialSurface::Global);
 void PanelParams(const Settings& s, float scale, const GlassPanel& p, std::vector<GlassParams>& out);
 

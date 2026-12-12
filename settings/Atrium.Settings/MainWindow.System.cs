@@ -10,6 +10,37 @@ namespace Atrium.Settings;
 // Administrator privileges card in Settings -> System, core connection/lifecycle, and external settings sync.
 public sealed partial class MainWindow
 {
+    private DispatcherTimer? _glassTimer;
+    private bool _checkingGlass;
+
+    private void WatchGlass(bool visible)
+    {
+        if (!visible)
+        {
+            _glassTimer?.Stop();
+            return;
+        }
+        if (_glassTimer == null)
+        {
+            _glassTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            _glassTimer.Tick += (_, _) => _ = RefreshGlassAsync();
+        }
+        _glassTimer.Start();
+        _ = RefreshGlassAsync();
+    }
+
+    private async Task RefreshGlassAsync()
+    {
+        if (_checkingGlass || _session.Closed || _page < 0 || _mains[_page] != MainSystem || !MainSystem.ShowsGlass) return;
+        _checkingGlass = true;
+        try
+        {
+            var support = _client.Connected ? await _client.RemoteGlassAsync() : null;
+            if (!_session.Closed) MainSystem.SetGlassSupport(support);
+        }
+        finally { _checkingGlass = false; }
+    }
+
     private bool _adminHooked, _coreExitDenied, _systemClosedHooked;
     private CoreClient.NativeProcessWaitHandle? _coreProcessHandle;
     private RegisteredWaitHandle? _coreExitWait;

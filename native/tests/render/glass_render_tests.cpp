@@ -1,6 +1,7 @@
 #include "warp_harness.h"
 
 #include "bar_edge.h"
+#include "render/panel_glass_host.h"
 
 #include <algorithm>
 #include <array>
@@ -217,6 +218,61 @@ TEST(GlassRenderTest, SolidBackdropOpaqueInteriorAndShadow)
     EXPECT_EQ(margin.b, 0);
     EXPECT_GT(margin.a, 0);
     EXPECT_TRUE(BorderAlphaZero(img));
+}
+
+TEST(GlassRenderTest, RemoteTaskbarCompositesWithoutWaitingForWallpaper)
+{
+    const Gpu gpu = Gpu::ForWarp();
+    GlassRenderer glass(GlassRenderer::Offscreen{}, gpu, kDefaultW, kDefaultH);
+    atrium::Settings settings;
+    settings.remoteVisible = true;
+    settings.transparency = 0.75;
+    settings.tint = 0xFF8000;
+    settings.highlight = 0;
+    const auto bar = atrium::ParamsFor(settings, 1.f, 12.f, atrium::MaterialSurface::Taskbar, true);
+    const auto overlay = [](ID2D1DeviceContext2*) {};
+    ASSERT_TRUE(glass.Present(bar, overlay));
+    EXPECT_TRUE(glass.HasPresented());
+    EXPECT_FALSE(glass.HasBackdrop());
+    const auto image = ReadbackBgra(gpu, glass.OffscreenTarget());
+    EXPECT_TRUE(image.AllPremultipliedValid());
+    EXPECT_TRUE(BorderAlphaZero(image));
+    const auto center = image.At(128, 48);
+    EXPECT_NEAR(center.a, 64, 1);
+    EXPECT_NEAR(center.r, 64, 1);
+    EXPECT_NEAR(center.g, 32, 1);
+    EXPECT_EQ(center.b, 0);
+    ASSERT_TRUE(glass.Present(bar, overlay, false));
+    EXPECT_FALSE(glass.LastPresentDrewGlass());
+}
+
+TEST(GlassRenderTest, OnlyAlphaFallbackIgnoresBackdrop)
+{
+    const Gpu gpu = Gpu::ForWarp();
+    GlassRenderer glass(GlassRenderer::Offscreen{}, gpu, kDefaultW, kDefaultH);
+    const auto black = MakeSolidBgraTexture(gpu, kFrameW, kFrameH, {0, 0, 0, 255});
+    const auto white = MakeSolidBgraTexture(gpu, kFrameW, kFrameH, {255, 255, 255, 255});
+    atrium::Settings settings;
+    settings.remoteVisible = true;
+    auto bar = atrium::ParamsFor(settings, 1.f, 12.f, atrium::MaterialSurface::Taskbar, true);
+    for (const float wave : {0.f, 5.f}) {
+        bar.waveHeight = wave; // both PSBasic and PS
+        const auto a = RenderOffscreen(gpu, glass, black.get(), 64, 64, bar);
+        const auto b = RenderOffscreen(gpu, glass, white.get(), 64, 64, bar);
+        EXPECT_TRUE(a.AllPremultipliedValid());
+        EXPECT_TRUE(a.pixels == b.pixels);
+        EXPECT_LT(a.At(128, 48).a, 255);
+    }
+    const auto popup = atrium::ParamsFor(settings, 1.f, 12.f, atrium::MaterialSurface::Start, true);
+    const auto isolated = atrium::ParamsFor(settings, 1.f, 12.f, atrium::MaterialSurface::Taskbar);
+    settings.remoteVisible = false;
+    const auto normal = atrium::ParamsFor(settings, 1.f, 12.f, atrium::MaterialSurface::Taskbar);
+    for (const auto& p : {popup, normal, isolated}) {
+        const auto a = RenderOffscreen(gpu, glass, black.get(), 64, 64, p);
+        const auto b = RenderOffscreen(gpu, glass, white.get(), 64, 64, p);
+        EXPECT_EQ(a.At(128, 48).a, 255);
+        EXPECT_LT(a.At(128, 48).g, b.At(128, 48).g);
+    }
 }
 
 TEST(GlassRenderTest, FadeScalesPremultipliedOutput)

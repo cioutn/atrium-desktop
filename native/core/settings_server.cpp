@@ -2,6 +2,8 @@
 
 #include "localization.h"
 #include "log.h"
+#include "render/capture.h"
+#include "shell/displays.h"
 #include "shell/pipe_io.h"
 #include "shell/process_integrity.h"
 #include "shell/logon_task.h"
@@ -322,6 +324,18 @@ std::string SettingsServer::Handle(const std::string& request)
         return Reply(L"error", L"malformed request");
     std::wstring op(o.GetNamedString(L"op", L""));
 
+    if (op == L"remote-glass") {
+        const auto displays = ConnectedDisplays();
+        int available = 0;
+        for (const auto& display : displays)
+            if (RemoteGlassAvailable(display.monitor))
+                ++available;
+        json::JsonObject result;
+        result.SetNamedValue(L"op", json::JsonValue::CreateStringValue(L"remote-glass"));
+        result.SetNamedValue(L"total", json::JsonValue::CreateNumberValue(double(displays.size())));
+        result.SetNamedValue(L"available", json::JsonValue::CreateNumberValue(available));
+        return WideToUtf8(std::wstring(result.Stringify()));
+    }
     if (op == L"add-widget") {
         // Not a settings change (no txn_: the UI thread may be waiting for it in Modify).
         if (!host_)

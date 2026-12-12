@@ -6,8 +6,18 @@
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
 
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.UI.h>
+
+#include <mutex>
+#include <unordered_map>
 #include <utility>
 #include <vector>
+
+// Older SDK projections may not include the per-session API.
+namespace winrt::Windows::Graphics::Capture {
+struct IDisplayGraphicsCaptureSession;
+}
 
 namespace wgc = winrt::Windows::Graphics::Capture;
 namespace wgd = winrt::Windows::Graphics::DirectX;
@@ -117,6 +127,104 @@ bool PreferPowerSavingGpu()
 
 std::atomic<bool> g_remoteVisible{false};
 
+namespace {
+struct GlassSupport {
+    bool supported;
+    ULONGLONG checked;
+};
+std::mutex supportLock;
+std::unordered_map<HMONITOR, GlassSupport> support;
+uint64_t supportRevision = 0;
+std::mutex windowLock;
+std::vector<HWND> captureWindows;
+std::atomic<uint64_t> windowGeneration{1};
+
+void TrackCaptureWindow(HWND hwnd, bool rearm)
+{
+    std::lock_guard lock(windowLock);
+    if (std::find(captureWindows.begin(), captureWindows.end(), hwnd) == captureWindows.end()) {
+        captureWindows.push_back(hwnd);
+    } else if (!rearm) {
+        return;
+    }
+    // A DirectComposition window hidden when WGC accepted the list can appear
+    // in subsequent frames despite its HWND still being listed. Re-submit on
+    // reveal, even when the set of handles is unchanged. Each session picks
+    // up the new generation before consuming another frame.
+    ++windowGeneration;
+}
+
+template<class Display = wgc::IDisplayGraphicsCaptureSession>
+uint64_t SetExclusions(const wgc::GraphicsCaptureSession& session, const std::vector<winrt::Windows::UI::WindowId>& windows)
+{
+    if constexpr (requires { sizeof(Display); }) {
+        auto display = session.as<Display>();
+        return display.SetWindowExclusionList(windows);
+    } else {
+        throw winrt::hresult_no_interface();
+    }
+}
+
+template<class Frame> constexpr bool HasFrameIteration = requires(Frame f) { f.ConfigurationIteration(); };
+
+template<class Frame> bool IsCurrentFrame(const Frame& frame, uint64_t required)
+{
+    if constexpr (HasFrameIteration<Frame>)
+        return frame.ConfigurationIteration() >= required;
+    else
+        return false;
+}
+} // namespace
+
+void ResetRemoteGlassSupport()
+{
+    std::lock_guard guard(supportLock);
+    ++supportRevision;
+    support.clear();
+}
+
+void NoteRemoteGlass(HMONITOR monitor, bool available)
+{
+    std::lock_guard guard(supportLock);
+    ++supportRevision;
+    support[monitor] = {available, GetTickCount64()};
+}
+
+bool RemoteGlassAvailable(HMONITOR monitor)
+{
+    uint64_t revision;
+    {
+        std::lock_guard guard(supportLock);
+        const auto it = support.find(monitor);
+        if (it != support.end() && (it->second.supported || GetTickCount64() - it->second.checked < 60000))
+            return it->second.supported;
+        revision = supportRevision;
+    }
+    bool available = false;
+    try {
+        if (wgc::GraphicsCaptureSession::IsSupported()) {
+            MonitorCapture probe;
+            probe.monitor_ = monitor;
+            probe.gpu_ = Gpu::ForMonitor(monitor);
+            probe.isolated_ = true;
+            available = probe.Start(true, true);
+        }
+    } catch (const winrt::hresult_error&) {
+        // This monitor cannot create the required session. Other displays may still work.
+    }
+    std::lock_guard guard(supportLock);
+    if (revision == supportRevision)
+        support[monitor] = {available, GetTickCount64()};
+    return available;
+}
+
+void ForgetCaptureWindow(HWND hwnd)
+{
+    std::lock_guard lock(windowLock);
+    if (std::erase(captureWindows, hwnd))
+        ++windowGeneration;
+}
+
 void SetRemoteVisible(bool on) { g_remoteVisible = on; }
 bool RemoteVisible() { return g_remoteVisible; }
 
@@ -133,15 +241,44 @@ void SetCaptureExclusion(HWND hwnd, bool visible)
         visible = true;
     if (!SetWindowDisplayAffinity(hwnd, visible ? WDA_NONE : WDA_EXCLUDEFROMCAPTURE))
         Log(L"capture: SetWindowDisplayAffinity failed (%lu)", GetLastError());
+    // Bar::PlaceWindows and Surface::Show reapply the policy after showing.
+    TrackCaptureWindow(hwnd, remote && IsWindowVisible(hwnd));
 }
 
 // ---- Windows.Graphics.Capture -------------------------------------------------
 
-MonitorCapture::MonitorCapture(Gpu gpu, HMONITOR monitor, HANDLE frameEvent) : gpu_(std::move(gpu)), monitor_(monitor), frameEvent_(frameEvent) { Start(true); }
+MonitorCapture::MonitorCapture(Gpu gpu, HMONITOR monitor, HANDLE frameEvent, bool isolated)
+    : isolated_(isolated),
+      gpu_(std::move(gpu)),
+      monitor_(monitor),
+      frameEvent_(frameEvent)
+{
+    Start(true);
+}
+
+void MonitorCapture::SyncExclusions()
+{
+    if (!isolated_ || windowGeneration_ == windowGeneration.load())
+        return;
+    std::vector<winrt::Windows::UI::WindowId> ids;
+    {
+        std::lock_guard lock(windowLock);
+        windowGeneration_ = windowGeneration.load();
+        for (HWND hwnd : captureWindows) {
+            if (GetAncestor(hwnd, GA_ROOT) == hwnd)
+                ids.push_back({reinterpret_cast<uint64_t>(hwnd)});
+        }
+    }
+    if constexpr (!HasFrameIteration<wgc::Direct3D11CaptureFrame>)
+        throw winrt::hresult_no_interface();
+    requiredIteration_ = SetExclusions(session_, ids);
+    if (!waitingSince_)
+        waitingSince_ = GetTickCount64();
+}
 
 MonitorCapture::~MonitorCapture() { Stop(); }
 
-bool MonitorCapture::Start(bool throwOnError)
+bool MonitorCapture::Start(bool throwOnError, bool probeOnly)
 {
     try {
         auto interop = winrt::get_activation_factory<wgc::GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
@@ -196,6 +333,10 @@ bool MonitorCapture::Start(bool throwOnError)
         } catch (const winrt::hresult_error& e) {
             Log(L"capture: IsBorderRequired(false) rejected: 0x%08X", static_cast<unsigned>(e.code()));
         }
+        windowGeneration_ = waitingSince_ = 0;
+        SyncExclusions();
+        if (probeOnly)
+            return true;
         session_.StartCapture();
         Log(L"capture: monitor %dx%d started (Windows.Graphics.Capture, %s, hdr %d, sdrWhiteScale %.2f)", size_.Width, size_.Height,
             advancedColor_ ? L"R16G16B16A16F" : L"B8G8R8A8", color.hdr ? 1 : 0, sdrWhiteScale_);
@@ -252,13 +393,21 @@ ID3D11Texture2D* MonitorCapture::Acquire()
         return nullptr;
     wgc::Direct3D11CaptureFrame latest{nullptr};
     try {
+        SyncExclusions();
         while (auto f = pool_.TryGetNextFrame()) {
             if (latest)
                 latest.Close();
             latest = f;
         }
-        if (!latest)
+        // Never feed a queued frame from the previous exclusion list into the glass.
+        if (!latest || (isolated_ && (windowGeneration_ != windowGeneration.load() || !IsCurrentFrame(latest, requiredIteration_)))) {
+            if (latest)
+                latest.Close();
+            if (waitingSince_ && GetTickCount64() - waitingSince_ >= 2000)
+                lost_ = true;
             return nullptr;
+        }
+        waitingSince_ = 0;
         if (!RefreshCaptureColorInfo(monitor_, baselineAdvancedColor_, sdrWhiteScale_, colorCheckedMs_, lost_)) {
             latest.Close();
             return nullptr;

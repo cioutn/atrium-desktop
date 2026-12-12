@@ -777,11 +777,13 @@ bool GlassRenderer::PresentSpan(std::span<const GlassParams> shapes, const std::
         if (hr == DXGI_ERROR_INVALID_CALL)
             hr = swap_->Present(sync_, 0);
     }
-    const PresentStateTransition next = ResolvePresentTransition(hr, hasPresented_, hasBackdrop_, recordPresented);
+    // The transparent taskbar can present (and cache) its first frame without a captured ROI.
+    const bool liveAlpha = shapes.size() == 1 && shapes.front().liveAlpha > 0;
+    const PresentStateTransition next = ResolvePresentTransition(hr, hasPresented_, hasBackdrop_ || liveAlpha, recordPresented);
     ready_ = next.ready;
     hasPresented_ = next.hasPresented;
     lastPresentBusy_ = next.lastPresentBusy;
-    if (next.commitPresentedBackdrop)
+    if (next.commitPresentedBackdrop && !liveAlpha)
         ctx->CopySubresourceRegion(presented_.get(), 0, 0, 0, 0, roi_.get(), 0, nullptr);
     if (SUCCEEDED(hr) || hr == DXGI_ERROR_WAS_STILL_DRAWING)
         return true;

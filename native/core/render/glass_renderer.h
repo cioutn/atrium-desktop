@@ -34,7 +34,7 @@ struct GlassParams {
     // Melting parts (GlassShape::parts), window px; partCount 0: the shape above.
     float parts[10][4];
     float partRadii[10][4];
-    float partCount, melt, partMix, pad1; // partMix: 0 the parts, 1 the rectangle above (Shape, Radius)
+    float partCount, melt, partMix, liveAlpha; // liveAlpha: DWM composites the real windows underneath instead of sampling a backdrop
     float tailX, tailHalfWidth, tailHeight, tailInset; // optional Dock label pointer
     float waveX, waveWidth, waveHeight, wavePad; // optional upward Dock hover wave
     D2D1_MATRIX_3X2_F fromArea{1, 0, 0, 1, 0, 0}; // window px to layout px (EdgeFrame::FromAreaMatrix)

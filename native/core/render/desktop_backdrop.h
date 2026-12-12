@@ -166,7 +166,7 @@ private:
     std::vector<std::shared_ptr<Wallpaper>> retired_;
 };
 
-// The glass's backdrop in remote-control mode (setting remoteVisible): captures Explorer's
+// The popup backdrop in remote-control mode (setting remoteVisible): captures Explorer's
 // desktop window (or the static wallpaper when chosen), never reading screen pixels, so
 // Atrium's windows may show in every capture, a remote-control app's Desktop Duplication included.
 class WallpaperCapture : public BackdropSource {

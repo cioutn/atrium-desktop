@@ -249,7 +249,7 @@ Atrium's releases are not code-signed, so each new version's files have no reput
 
 - **Ready for daily use**: taskbar, menu bar, start menu, Launchpad, Spotlight, File Stacks, Now playing, control centre, calendar, tray, notifications, desktop widgets, Stage Manager, settings.
 - **Experimental**: Windows notifications shown as Atrium cards; WeChat and Feishu messages; reading WeChat 4.x's local database.
-- **Known limits**: recorders and remote-control apps that use DXGI desktop duplication (UU Remote, ToDesk, Sunlogin) do not see Atrium unless Remote control compatibility is on under System (the glass then shows the wallpaper); on laptops with two GPUs, Atrium needs one restart after its first run.
+- **Known limits**: recorders and remote-control apps that use DXGI desktop duplication (UU Remote, ToDesk, Sunlogin) do not see Atrium unless Remote control compatibility is on under System. The taskbar can use live glass with per-session window exclusion. It falls back to transparency when disabled or unsupported. On laptops with two GPUs, Atrium needs one restart after its first run.
 
 ## Building
 

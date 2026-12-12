@@ -58,6 +58,8 @@
                                       Toggled="OnWinNumbersToggled" />
                     <local:ToggleTile x:Name="RemoteVisibleSwitch" Title="Remote control compatibility" SwitchName="Remote control compatibility"
                                       Toggled="OnRemoteVisibleToggled" />
+                    <local:ToggleTile x:Name="LiveGlass" Title="Live glass effects" SwitchName="Live glass effects"
+                                      Visibility="Collapsed" IsEnabled="False" Toggled="OnRemoteGlassToggled" />
                     <local:ToggleTile x:Name="PauseDuringGamesSwitch" Title="Pause Atrium during games" SwitchName="Pause Atrium during games"
                                       Toggled="OnPauseDuringGamesToggled"
                                       Note="Suspend Atrium's taskbar, menus, widgets, Stage Manager, and Win-key shortcuts and restore Windows' taskbar while a game runs; Atrium resumes automatically when the game exits." />

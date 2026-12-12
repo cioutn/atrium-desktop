@@ -11,6 +11,7 @@
 #include "log.h"
 #include "notice_actions.h"
 #include "posted.h"
+#include "render/capture.h"
 #include "settings_server.h"
 #include "shell/displays.h"
 #include "shell/feishu_source.h"
@@ -622,6 +623,7 @@ bool HandleHostTimer(HWND h, WPARAM w)
 {
     if (w == kCaptureResumeTimer) {
         KillTimer(h, kCaptureResumeTimer);
+        ResetRemoteGlassSupport();
         if (g_app.bar && g_app.displaysReady) {
             Log(L"core: refreshing capture after resume or unlock");
             ForBars([](Bar& bar) { bar.RestartCapture(); });
@@ -704,6 +706,7 @@ void HandlePowerBroadcast(WPARAM w, LPARAM l)
 
 void HandleDisplayOrDpiMessage(HWND h)
 {
+    ResetRemoteGlassSupport();
     InvalidateCachedDisplays();
     if (!g_app.displaysReady)
         return;

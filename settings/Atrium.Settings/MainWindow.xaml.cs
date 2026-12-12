@@ -178,6 +178,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _updateCheck?.Cancel();
             _session.Close();
             _downloadTimer?.Stop();
+            _glassTimer?.Stop();
             _reconnectTimer?.Stop();
             StopDesignAnimations();
             _renderWorker?.Stop();
@@ -232,6 +233,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private void BindPages()
     {
         MainSystem.Bind(() => CurrentSettings, () => _loading, Changed);
+        MainSystem.GlassRequested += () => _ = RefreshGlassAsync();
         SideStart.Bind(() => CurrentSettings, () => _loading, Changed);
         SideStage.Bind(() => CurrentSettings, () => _loading, refreshPreview =>
         {
@@ -263,6 +265,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _session.Close();
         _updateCheck?.Cancel();
         _downloadTimer?.Stop();
+        _glassTimer?.Stop();
         _reconnectTimer?.Stop();
         _settingsWatcher?.Dispose();
         _settingsWatcher = null;
@@ -438,6 +441,7 @@ public sealed partial class MainWindow : Window, IDisposable
         SideStage.Load(CurrentSettings);
         RebuildExcluded();
         MainSystem.Load(CurrentSettings);
+        if (_page >= 0 && _mains[_page] == MainSystem) _ = RefreshGlassAsync();
         MainAbout.Load(CurrentSettings);
         (CurrentSettings.StatusStyle == "icons" ? StatusIcons : StatusRing).IsChecked = true;
         (CurrentSettings.ControlButtonSize <= 60 ? ButtonSmall : CurrentSettings.ControlButtonSize >= 70 ? ButtonLarge : ButtonMedium).IsChecked = true;

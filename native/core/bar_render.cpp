@@ -147,9 +147,9 @@ void LogRenderMinuteStats(RenderMinuteStats& stats, unsigned keepFrameCopies)
     stats.startMs = GetTickCount64();
 }
 
-GlassParams BarFrameParams(const Settings& settings, float scale, const BarFrame& bf, BarEdge edge, RECT window)
+GlassParams BarFrameParams(const Settings& settings, float scale, const BarFrame& bf, BarEdge edge, RECT window, bool alphaFallback)
 {
-    GlassParams params = ParamsFor(settings, scale, float(Bar::kInsetDip), MaterialSurface::Taskbar);
+    GlassParams params = ParamsFor(settings, scale, float(Bar::kInsetDip), MaterialSurface::Taskbar, alphaFallback);
     params.radius = std::min(params.radius, std::min(bf.shape.right - bf.shape.left, bf.shape.bottom - bf.shape.top) / 2);
     params.shapeL = bf.shape.left;
     params.shapeT = bf.shape.top;
@@ -322,6 +322,23 @@ struct BarRender {
         }
         const auto monitorId = reinterpret_cast<uintptr_t>(captureMonitor);
         bar.capturePolicy_.BeginSession(monitorId, captureGeneration);
+        alphaFallback = remote;
+        if (remote && liveGlass) {
+            try {
+                auto isolated = std::make_unique<MonitorCapture>(gpu, snap.hmonitor, bar.frame_, true);
+                alphaFallback = false;
+                NoteRemoteGlass(snap.hmonitor, true);
+                blackOut = false;
+                duplicationRetryAtMs = 0;
+                Log(L"render: remote-control mode, live glass with session-local exclusion");
+                return isolated;
+            } catch (const winrt::hresult_error& e) {
+                NoteRemoteGlass(snap.hmonitor, false);
+                if (e.code() != E_NOINTERFACE)
+                    remoteRetryAt = GetTickCount64() + 60000;
+                Log(L"render: session-local exclusion unavailable (0x%08X), using transparent taskbar", static_cast<unsigned>(e.code()));
+            }
+        }
         const CapturePolicy::InitialSource initial = bar.capturePolicy_.ChooseInitialSource(remote, GetTickCount64());
         blackOut = !remote && initial == CapturePolicy::InitialSource::Wallpaper;
         std::unique_ptr<BackdropSource> capture;
@@ -329,7 +346,8 @@ struct BarRender {
             duplicationRetryAtMs = 0;
             duplicationRetryLogged = false;
             capture = std::make_unique<WallpaperCapture>(gpu, snap.hmonitor, bar.frame_, remote ? remoteBackdropMode : std::wstring(L"wallpaper"));
-            Log(remote ? L"render: remote-control mode, the glass shows %s" : L"render: the glass shows the wallpaper for now", remoteBackdropMode.c_str());
+            Log(remote ? L"render: remote-control mode, transparent taskbar, panel backdrop: %s" : L"render: the glass shows the wallpaper for now",
+                remoteBackdropMode.c_str());
             return capture;
         }
         if (initial == CapturePolicy::InitialSource::Duplication) {
@@ -514,7 +532,7 @@ struct BarRender {
             keepSession = true;
             return true;
         }
-        if (!renderer.HasBackdrop() && ClockMs() - sessionStartMs < 1500) {
+        if (!alphaFallback && !renderer.HasBackdrop() && ClockMs() - sessionStartMs < 1500) {
             barOwed = true; // no backdrop yet: drawn when it is
             owedBody |= anim.body;
             owedMusic |= anim.music;
@@ -528,7 +546,10 @@ struct BarRender {
                       bool forceGlass, bool hadBackdrop, LARGE_INTEGER t0)
     {
         bool changed = !renderer.HasPresented();
-        if (auto rb = renderer.Poll()) {
+        if (alphaFallback) {
+            // DWM supplies the background. Do not choose ink from the panels' wallpaper.
+            darkClock = darkApps = GlassLuma(snap.settings, 0.5f, MaterialSurface::Taskbar) > kDarkInkAbove;
+        } else if (auto rb = renderer.Poll()) {
             changed |= rb->changed;
             if (!rb->luma.empty())
                 backdropBrightest = *std::max_element(rb->luma.begin(), rb->luma.end());
@@ -578,7 +599,7 @@ struct BarRender {
         if (bool keepSession = true; DeferFrameIfUnready(renderer, anim, nowMs, keepSession))
             return keepSession;
         barOwed = false;
-        const GlassParams params = BarFrameParams(snap.settings, snap.scale, painter.Frame(), snap.scene.edge, snap.window);
+        const GlassParams params = BarFrameParams(snap.settings, snap.scale, painter.Frame(), snap.scene.edge, snap.window, alphaFallback);
         const bool forceBody = owedBody && !anim.body;
         BarAnimation drawAnim = anim;
         drawAnim.music = anim.music || wasMusic || owedMusic;
@@ -630,7 +651,7 @@ struct BarRender {
     bool CaptureSourceChanged() const
     {
         return snap.hmonitor != captureMonitor || snap.displayGeneration != captureGeneration || RemoteVisible() != remote ||
-               (remote && RemoteBackdropMode(snap.settings) != remoteBackdropMode);
+               (remote && (snap.settings.remoteGlass != liveGlass || RemoteBackdropMode(snap.settings) != remoteBackdropMode));
     }
 
     bool RenderPanelsAndCheckLost(const Gpu& gpu, BackdropSource& capture, PanelGlassHost& panelHost, ID3D11Texture2D* frame,
@@ -734,13 +755,32 @@ struct BarRender {
         const bool needPrimaryScreen = NeedPrimaryScreen();
         if (!SyncPrimaryCaptureForDemand(gpu, capture, panelHost, needPrimaryScreen, stop))
             return false;
-        if (capture && remote)
-            capture->SetPaused(paused || desktopBackdropPaused);
+        if (alphaFallback && liveGlass && needPrimaryScreen && remoteRetryAt && GetTickCount64() >= remoteRetryAt) {
+            remoteRetryAt = GetTickCount64() + 60000;
+            if (RemoteGlassAvailable(captureMonitor)) {
+                stop = Bar::SessionEnd::Switch;
+                return false;
+            }
+        }
+        if (capture && alphaFallback)
+            capture->SetPaused(paused || desktopBackdropPaused || !panelHost.HasScreenPanelOnCaptureMonitor(snap.panels));
         const bool needAnyScreen = needPrimaryScreen || panelHost.HasAnyVisibleScreenPanel(snap.panels);
         anyScreenPaused = !needAnyScreen && duplicationRetryAtMs == 0;
         if (!capture || !needPrimaryScreen)
             return RenderHiddenSessionStep(gpu, renderer, nullptr, panelHost, genieRenderer, nullptr, false, t0, stop);
         ID3D11Texture2D* frame = capture->Acquire();
+        if (remote && !alphaFallback && capture->Lost() && !DeviceLost(gpu, L"remote capture")) {
+            capture->Release();
+            panelHost.ReleaseBackupFrame();
+            capture = std::make_unique<WallpaperCapture>(gpu, snap.hmonitor, bar.frame_, remoteBackdropMode);
+            frame = nullptr;
+            alphaFallback = true;
+            NoteRemoteGlass(captureMonitor, false);
+            remoteRetryAt = GetTickCount64() + 60000;
+            dotBackdrop = {};
+            drawnGeneration = 0;
+            Log(L"render: lost isolated capture, using transparent taskbar");
+        }
         if (capture->Lost() || DeviceLost(gpu, L"acquire")) {
             if (frame)
                 capture->Release();
@@ -758,15 +798,19 @@ struct BarRender {
         }
         renderer.Resize(snap.window.right - snap.window.left, snap.window.bottom - snap.window.top);
         bool freezeLost = false;
-        winrt::com_ptr<ID3D11Texture2D> source = AcquireBarBackdrop(gpu, renderer, *capture, panelHost, frame, freezeLost);
+        winrt::com_ptr<ID3D11Texture2D> source;
+        if (alphaFallback)
+            source.copy_from(frame); // only popups use the desktop texture
+        else
+            source = AcquireBarBackdrop(gpu, renderer, *capture, panelHost, frame, freezeLost);
         if (freezeLost) {
             capture->Release();
             stop = Bar::SessionEnd::Retry;
             return false;
         }
-        const bool hadBackdrop = source != nullptr;
-        const bool forceGlass = !renderer.HasPresented() || drawnGeneration == 0 || missedFrame || !EqualRect(&backdropAt, &snap.window);
-        if (source) {
+        const bool hadBackdrop = !alphaFallback && source != nullptr;
+        const bool forceGlass = !renderer.HasPresented() || drawnGeneration == 0 || (!alphaFallback && (missedFrame || !EqualRect(&backdropAt, &snap.window)));
+        if (hadBackdrop) {
             const float barSdrWhiteScale = (source.get() == panelHost.BackupFrame()) ? panelHost.BackupSdrWhiteScale() : capture->SdrWhiteScale();
             renderer.UpdateBackdrop(source.get(), snap.window.left - snap.monitor.left, snap.window.top - snap.monitor.top, barSdrWhiteScale);
             backdropAt = snap.window;
@@ -794,6 +838,7 @@ struct BarRender {
         captureMonitor = snap.hmonitor;
         captureGeneration = snap.displayGeneration;
         remote = RemoteVisible();
+        liveGlass = snap.settings.remoteGlass;
         remoteBackdropMode = RemoteBackdropMode(snap.settings);
         Bar::SessionEnd stop = Bar::SessionEnd::Switch;
         bool deferred = false;
@@ -812,13 +857,13 @@ struct BarRender {
             [this](const Gpu& g, HWND hwnd, int width, int height, bool desktop) { return bar.TryCreatePanelGlass(g, hwnd, width, height, desktop); },
             [this](bool visible) { return bar.ShowOwnWindowsToCapture(visible); });
         panelHost.SetDesktopPaused(bar.DesktopBackdropPaused());
-        if (remote && capture)
+        if (alphaFallback && capture)
             capture->SetPaused(paused || bar.DesktopBackdropPaused());
         GenieRenderer genieRenderer(gpu);
         Log(L"render: started on %s, window %ldx%ld", gpu.adapterName.c_str(), snap.window.right - snap.window.left, snap.window.bottom - snap.window.top);
 
         HANDLE handles[] = {bar.quit_, bar.wake_, bar.frame_};
-        bool pendingSnap = !snap.visible || duplicationRetryAtMs != 0;
+        bool pendingSnap = remote || !snap.visible || duplicationRetryAtMs != 0;
         while (StepFrame(gpu, capture, renderer, painter, panelHost, genieRenderer, handles, pendingSnap, stop)) {}
         return stop;
     }
@@ -865,6 +910,8 @@ struct BarRender {
             const DWORD retryWait = now >= duplicationRetryAtMs ? 1 : static_cast<DWORD>(std::min<ULONGLONG>(duplicationRetryAtMs - now, 1000));
             idle = std::min<DWORD>(idle, retryWait);
         }
+        if (!anyScreenPaused && remoteRetryAt && alphaFallback)
+            idle = std::min<DWORD>(idle, 5000);
         if (panelHost.InkDue())
             idle = std::min<DWORD>(idle, 250);
         const bool readback = renderer.ReadbackPending() || panelHost.AnyReadbackPending();
@@ -884,6 +931,9 @@ struct BarRender {
     HMONITOR captureMonitor = nullptr;
     unsigned captureGeneration = 0;
     bool remote = false;
+    bool alphaFallback = false;
+    bool liveGlass = true;
+    ULONGLONG remoteRetryAt = 0;
     std::wstring remoteBackdropMode = L"desktop";
     bool blackOut = false;
     bool freeze = false;

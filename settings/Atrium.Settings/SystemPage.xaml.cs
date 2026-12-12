@@ -52,6 +52,7 @@ public sealed partial class SystemPage : UserControl
         WinKeySwitch.IsOn = s.WinKeyStart;
         WinNumbersSwitch.IsOn = s.WinNumbers;
         RemoteVisibleSwitch.IsOn = s.RemoteVisible;
+        UpdateGlass(s);
         PauseDuringGamesSwitch.IsOn = s.PauseDuringGames;
         StartupSwitch.IsOn = s.StartOnLogin;
         UpdateStartupMethodState(s);
@@ -118,7 +119,53 @@ public sealed partial class SystemPage : UserControl
     private void OnHideBannersToggled(object sender, RoutedEventArgs e) => Apply(s => s.HideBanners = HideBannersSwitch.IsOn);
     private void OnWinKeyToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinKeyStart = WinKeySwitch.IsOn);
     private void OnWinNumbersToggled(object sender, RoutedEventArgs e) => Apply(s => s.WinNumbers = WinNumbersSwitch.IsOn);
-    private void OnRemoteVisibleToggled(object sender, RoutedEventArgs e) => Apply(s => s.RemoteVisible = RemoteVisibleSwitch.IsOn);
+    private bool _syncingGlass;
+    private (int Available, int Total)? _support;
+    internal bool ShowsGlass => LiveGlass.Visibility == Visibility.Visible;
+    internal event Action? GlassRequested;
+
+    internal void SetGlassSupport((int Available, int Total)? support)
+    {
+        _support = support;
+        if (_settings != null) UpdateGlass(_settings());
+    }
+
+    private void UpdateGlass(BarSettings s)
+    {
+        LiveGlass.Visibility = s.RemoteVisible ? Visibility.Visible : Visibility.Collapsed;
+        bool enabled = _support is { Available: > 0 };
+        _syncingGlass = true;
+        try
+        {
+            LiveGlass.IsEnabled = enabled;
+            LiveGlass.IsOn = enabled && s.RemoteGlass;
+            LiveGlass.Opacity = enabled ? 1 : 0.5;
+            LiveGlass.Note = _support switch
+            {
+                null => Loc.T("Glass availability is checked when Atrium is running."),
+                { Available: 0 } => Loc.T("Live glass is unavailable on the connected displays. The taskbar stays transparent."),
+                var (available, total) when available < total => Loc.T("Only supported displays use live glass. Other displays stay transparent."),
+                _ => Loc.T("Keep real-time blur and refraction during remote access. May increase GPU usage.")
+            };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(LiveGlass.Switch, LiveGlass.Note);
+        }
+        finally { _syncingGlass = false; }
+    }
+
+    private void OnRemoteVisibleToggled(object sender, RoutedEventArgs e)
+    {
+        Apply(s =>
+        {
+            s.RemoteVisible = RemoteVisibleSwitch.IsOn;
+            UpdateGlass(s);
+        });
+        GlassRequested?.Invoke();
+    }
+
+    private void OnRemoteGlassToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingGlass && LiveGlass.IsEnabled) Apply(s => s.RemoteGlass = LiveGlass.IsOn);
+    }
     private void OnPauseDuringGamesToggled(object sender, RoutedEventArgs e) => Apply(s => s.PauseDuringGames = PauseDuringGamesSwitch.IsOn);
     private void OnAdminActionClicked(object sender, RoutedEventArgs e) => AdminActionClicked?.Invoke(sender, e);
 }

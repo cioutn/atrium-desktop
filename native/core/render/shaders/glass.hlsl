@@ -27,7 +27,7 @@ cbuffer GlassParams : register(b0)
     float PartCount;
     float Melt;        // width of the smooth union in px
     float PartMix;     // 0: the parts, 1: the rounded rectangle Shape (the parts' union has seams inside where they meet)
-    float Pad1;
+    float LiveAlpha;   // remote taskbar: let DWM supply the pixels behind the glass
     float4 Tail;        // Dock label pointer: tip x, base half width, height below Shape.w, overlap inside the body
     float4 Wave;        // Dock hover: centre x, support half width, upward height, unused (px)
     float4 FromArea;    // EdgeFrame::FromAreaMatrix: _11, _12, _21, _22
@@ -268,20 +268,22 @@ float4 PSImpl(VSOut i, bool basic)
         off -= dv * 0.06 * Ripple.w * saturate(1 - dl / max(Ripple.z, 1)); // the dent inside the ring
     }
 
-    float3 col;
-    if (BlurMix <= 0)
-        col = sharpBackdrop(px, off);
-    else if (BlurMix >= 1)
-        col = blurred(px + off);
-    else
-        col = lerp(sharpBackdrop(px, off), blurred(px + off), BlurMix);
+    float3 col = Tint.rgb * TintMix;
+    [branch] if (LiveAlpha == 0)
+    {
+        if (BlurMix <= 0)
+            col = sharpBackdrop(px, off);
+        else if (BlurMix >= 1)
+            col = blurred(px + off);
+        else
+            col = lerp(sharpBackdrop(px, off), blurred(px + off), BlurMix);
 
-    // Vibrancy: content under the glass reads a little richer and brighter,
-    // as on macOS, before the tint is mixed in.
-    float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
-    col = lerp(luma.xxx, col, 1.0 + 0.22 * Highlight) * (1.0 + 0.04 * Highlight);
-
-    col = lerp(col, Tint.rgb, TintMix);
+        // Vibrancy: content under the glass reads a little richer and brighter
+        // before the tint is mixed in.
+        float luma = dot(col, float3(0.2126, 0.7152, 0.0722));
+        col = lerp(luma.xxx, col, 1.0 + 0.22 * Highlight) * (1.0 + 0.04 * Highlight);
+        col = lerp(col, Tint.rgb, TintMix);
+    }
 
     // Light: a crisp specular line along the rim, strongest facing the light,
     // a softer glow just inside it, and a faint sheen from the top.
@@ -303,7 +305,10 @@ float4 PSImpl(VSOut i, bool basic)
     col *= 1 - shadeWeight * band * (1 - lit);
     col += ring * 0.10 * (0.4 + Highlight);
 
-    float4 glass = float4(saturate(col) * cov, cov) * keep;
+    // The swap chain is premultiplied. White reflections need coverage of
+    // their own even on a completely clear bar.
+    float alpha = LiveAlpha > 0 ? saturate(max(TintMix, max(col.r, max(col.g, col.b)))) : 1;
+    float4 glass = float4(saturate(col) * cov, alpha * cov) * keep;
     return glass + (1 - cov) * float4(0, 0, 0, shadowA);
 }
 

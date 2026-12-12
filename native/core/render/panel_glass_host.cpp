@@ -88,7 +88,7 @@ void UpdatePanelInkGrid(const Readback& rb, const Settings& settings, MaterialSu
 
 } // namespace
 
-GlassParams ParamsFor(const Settings& settings, float scale, float insetDip, MaterialSurface surface)
+GlassParams ParamsFor(const Settings& settings, float scale, float insetDip, MaterialSurface surface, bool alphaFallback)
 {
     const Material s = settings.MaterialFor(surface);
     GlassParams p{};
@@ -101,6 +101,7 @@ GlassParams ParamsFor(const Settings& settings, float scale, float insetDip, Mat
     p.blurMix = float(std::min(1.0, s.blur * 4.0));
     p.blurLod = float(1.0 + 4.5 * s.blur);
     p.tintMix = float(1.0 - s.transparency);
+    p.liveAlpha = alphaFallback && surface == MaterialSurface::Taskbar ? 1.f : 0.f;
     p.tintR = float((s.tint >> 16) & 0xFF) / 255.f;
     p.tintG = float((s.tint >> 8) & 0xFF) / 255.f;
     p.tintB = float(s.tint & 0xFF) / 255.f;

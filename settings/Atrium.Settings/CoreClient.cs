@@ -353,6 +353,19 @@ internal sealed partial class CoreClient : IDisposable
     }
 
     // State from the core, or from the file when it is not running.
+    internal async Task<(int Available, int Total)?> RemoteGlassAsync()
+    {
+        var r = await RequestAsync(new JsonObject { ["op"] = "remote-glass" });
+        if (r?["op"]?.GetValue<string>() != "remote-glass" ||
+            r["available"] is not JsonValue a || !a.TryGetValue<int>(out int available) ||
+            r["total"] is not JsonValue t || !t.TryGetValue<int>(out int total) ||
+            available < 0 || available > total)
+        {
+            return null;
+        }
+        return (available, total);
+    }
+
     public async Task<CoreState> GetAsync()
     {
         var r = await RequestAsync(new JsonObject { ["op"] = "get" });

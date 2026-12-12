@@ -49,8 +49,11 @@ void CheckClockAndBadgeSettings(Settings& settings, Settings& parsed)
     EXPECT_TRUE(Settings::FromJson(LR"({})", Settings{}, parsed) && !parsed.remoteVisible) << "Atrium stays out of the screen's capture unless chosen";
     {
         Settings remote;
+        EXPECT_TRUE(remote.remoteGlass);
         remote.remoteVisible = true;
+        remote.remoteGlass = false;
         EXPECT_TRUE(Settings::FromJson(remote.ToJson(), Settings{}, parsed) && parsed.remoteVisible) << "remote-control mode survives saving";
+        EXPECT_FALSE(parsed.remoteGlass);
     }
     EXPECT_TRUE(Settings::FromJson(LR"({"showClockSeconds":true})", settings, parsed) && parsed.showClockSeconds && parsed.showClock)
         << "clock seconds toggle independently of the clock";

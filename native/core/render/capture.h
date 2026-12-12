@@ -3,9 +3,8 @@
 //  - DXGI Desktop Duplication (preferred): Atrium's windows are excluded from
 //    it alone (WCA_EXCLUDED_FROM_DDA), so screenshots and recordings that use
 //    Windows.Graphics.Capture or GDI still see them;
-//  - Windows.Graphics.Capture (fallback): Atrium's windows must then be kept
-//    out of every capture (WDA_EXCLUDEFROMCAPTURE), or the glass would sample
-//    itself.
+//  - Windows.Graphics.Capture with global exclusion on older Windows, or
+//    session-local exclusion for remote control on supporting builds.
 // The render thread polls Desktop Duplication; other sources signal frame arrival.
 #pragma once
 
@@ -61,9 +60,14 @@ public:
     virtual void SetPaused(bool) {}
 };
 
+// Settings queries only create a session and test its exclusion list, without starting capture.
+bool RemoteGlassAvailable(HMONITOR monitor);
+void NoteRemoteGlass(HMONITOR monitor, bool available);
+void ResetRemoteGlassSupport();
+
 class MonitorCapture : public BackdropSource {
 public:
-    MonitorCapture(Gpu gpu, HMONITOR monitor, HANDLE frameEvent);
+    MonitorCapture(Gpu gpu, HMONITOR monitor, HANDLE frameEvent, bool isolated = false);
     ~MonitorCapture() override;
     MonitorCapture(const MonitorCapture&) = delete;
     MonitorCapture& operator=(const MonitorCapture&) = delete;
@@ -71,12 +75,19 @@ public:
     ID3D11Texture2D* Acquire() override;
     void Release() override;
     bool Lost() const override { return lost_; }
-    bool KeepsOwnWindowsOut() const override { return false; }
+    bool KeepsOwnWindowsOut() const override { return isolated_; }
     float SdrWhiteScale() const override { return sdrWhiteScale_; }
     void SetPaused(bool paused) override;
 
 private:
-    bool Start(bool throwOnError);
+    friend bool RemoteGlassAvailable(HMONITOR);
+    MonitorCapture() = default;
+    void SyncExclusions();
+    bool isolated_ = false;
+    uint64_t windowGeneration_ = 0;
+    uint64_t requiredIteration_ = 0;
+    ULONGLONG waitingSince_ = 0;
+    bool Start(bool throwOnError, bool probeOnly = false);
     void Stop();
 
     Gpu gpu_;
@@ -142,9 +153,8 @@ private:
 // made alone. True if the preference was written.
 bool PreferPowerSavingGpu();
 
-// Atrium's windows: always out of Desktop Duplication (Atrium's own
-// backdrop); out of every other capture too unless `visible`. In remote-control
-// mode out of none: the glass shows the wallpaper and nothing reads the screen.
+// Remote mode clears global exclusions. Only Atrium's own WGC session filters these windows.
+void ForgetCaptureWindow(HWND hwnd);
 void SetCaptureExclusion(HWND hwnd, bool visible);
 
 // Remote-control mode (setting remoteVisible): remote-control apps capture the

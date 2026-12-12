@@ -199,6 +199,11 @@ Require(!parsed.TrayHost && !BarSettings.FromJson(parsed.ToJson(), new()).TrayHo
 parsed = BarSettings.FromJson(JsonNode.Parse("""{"remoteVisible":true}""")!.AsObject(), new());
 Require(parsed.RemoteVisible && BarSettings.FromJson(parsed.ToJson(), new()).RemoteVisible && !new BarSettings().SameAs(parsed),
     "Remote-control mode must survive a round trip and mark the settings dirty.");
+Require(parsed.RemoteGlass, "Remote glass defaults to enabled for earlier settings.");
+var lightRemote = BarSettings.FromJson(parsed.ToJson(), new());
+lightRemote.RemoteGlass = false;
+Require(!parsed.SameAs(lightRemote) && BarSettings.FromJson(lightRemote.ToJson(), new()).SameAs(lightRemote),
+    "Remote glass must survive a round trip and mark the settings dirty.");
 parsed = BarSettings.FromJson(JsonNode.Parse("""{"showClockSeconds":true}""")!.AsObject(), new());
 Require(parsed.ShowClockSeconds && parsed.ShowClock &&
         BarSettings.FromJson(parsed.ToJson(), new()).SameAs(parsed) && !new BarSettings().SameAs(parsed),

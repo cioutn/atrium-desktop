@@ -211,7 +211,7 @@ void ApplyDesktopAndSystemSettings(const Settings& s)
     if (s.remoteVisible != RemoteVisible()) {
         SetRemoteVisible(s.remoteVisible);
         RefreshCaptureExclusion();
-        Log(L"core: remote-control mode %s", s.remoteVisible ? L"on: Atrium shows in every capture, the glass shows the wallpaper" : L"off");
+        Log(L"core: remote-control mode %s", s.remoteVisible ? L"on: capture enabled, requesting session-local exclusion" : L"off");
     }
 }
 

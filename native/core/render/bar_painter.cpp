@@ -607,7 +607,9 @@ bool BarPainter::UpdateDotInk(const BarScene& scene, const Readback& backdrop, c
         auto& m = motion_[item.key];
         if (!item.running && m.dot < 0.01f)
             continue;
-        if (!backdrop.luma.empty()) {
+        if (settings.remoteVisible && backdrop.luma.empty()) {
+            m.darkDot = tint * mix + 0.5f * (1 - mix) > 0.50f;
+        } else if (!backdrop.luma.empty()) {
             auto dot = RunningDot(scene, item, m);
             D2D1_POINT_2F p = frame.ToArea(D2D1::Point2F(dot.point.x, dot.point.y + std::round(frame_.slideY)));
             float x = p.x + GlassRenderer::kPad, y = p.y + GlassRenderer::kPad;

@@ -222,6 +222,13 @@ TEST(SettingsServerTest, Lifecycle)
     EXPECT_EQ(state.GetNamedNumber(L"revision", 0), 1) << "get returns initial revision 1";
     EXPECT_EQ(state.GetNamedString(L"path", L""), cfgPath.wstring()) << "get returns configured settings path";
 
+    json::JsonObject query, capability{nullptr};
+    query.SetNamedValue(L"op", json::JsonValue::CreateStringValue(L"remote-glass"));
+    ASSERT_TRUE(Transact(client.handle, query, capability));
+    EXPECT_EQ(capability.GetNamedString(L"op"), L"remote-glass");
+    EXPECT_GE(capability.GetNamedNumber(L"available"), 0);
+    EXPECT_LE(capability.GetNamedNumber(L"available"), capability.GetNamedNumber(L"total"));
+
     json::JsonObject commitPatch;
     commitPatch.SetNamedValue(L"height", json::JsonValue::CreateNumberValue(72));
     json::JsonObject commitReq;

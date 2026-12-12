@@ -245,6 +245,7 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"trayHost", s.trayHost);
     ReadStringArrayJson(o, L"stageExcluded", s.stageExcluded);
     flag(L"remoteVisible", s.remoteVisible);
+    flag(L"remoteGlass", s.remoteGlass);
     flag(L"pauseDuringGames", s.pauseDuringGames);
     flag(L"winKeyStart", s.winKeyStart);
     flag(L"winNumbers", s.winNumbers);
@@ -555,6 +556,7 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"hideBanners", s.hideBanners);
     flag(L"trayHost", s.trayHost);
     flag(L"remoteVisible", s.remoteVisible);
+    flag(L"remoteGlass", s.remoteGlass);
     flag(L"pauseDuringGames", s.pauseDuringGames);
     flag(L"winKeyStart", s.winKeyStart);
     flag(L"winNumbers", s.winNumbers);

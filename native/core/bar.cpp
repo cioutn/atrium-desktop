@@ -265,6 +265,8 @@ Bar::~Bar()
     ApplyCapturePolicies();
     DestroyWindow(input_);
     DestroyWindow(visual_);
+    ForgetCaptureWindow(input_);
+    ForgetCaptureWindow(visual_);
     for (HANDLE h : {wake_, quit_, frame_, captureAck_})
         CloseHandle(h);
     if (oleReady_)
@@ -584,6 +586,8 @@ void Bar::SetGenieOverlay(HWND hwnd, uint64_t epoch)
 {
     {
         std::lock_guard g(genieLock_);
+        if (genieOverlay_ != hwnd)
+            ForgetCaptureWindow(genieOverlay_);
         genieOverlay_ = hwnd;
         genieEpoch_ = epoch;
         genieScene_.overlayHwnd = hwnd;

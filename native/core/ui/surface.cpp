@@ -129,6 +129,7 @@ Surface::~Surface()
         ResetDevice();
         SetWindowLongPtrW(hwnd_, GWLP_USERDATA, 0);
         DestroyWindow(hwnd_);
+        ForgetCaptureWindow(hwnd_);
         hwnd_ = nullptr;
     } else {
         ResetDevice();
