@@ -132,18 +132,18 @@ struct GlassSupport {
     bool supported;
     ULONGLONG checked;
 };
-std::mutex supportLock;
-std::unordered_map<HMONITOR, GlassSupport> support;
-uint64_t supportRevision = 0;
-std::mutex windowLock;
-std::vector<HWND> captureWindows;
-std::atomic<uint64_t> windowGeneration{1};
+std::mutex g_supportLock;
+std::unordered_map<HMONITOR, GlassSupport> g_support;
+uint64_t g_supportRevision = 0;
+std::mutex g_windowLock;
+std::vector<HWND> g_captureWindows;
+std::atomic<uint64_t> g_windowGeneration{1};
 
 void TrackCaptureWindow(HWND hwnd, bool rearm)
 {
-    std::lock_guard lock(windowLock);
-    if (std::find(captureWindows.begin(), captureWindows.end(), hwnd) == captureWindows.end()) {
-        captureWindows.push_back(hwnd);
+    std::lock_guard lock(g_windowLock);
+    if (std::ranges::find(g_captureWindows, hwnd) == g_captureWindows.end()) {
+        g_captureWindows.push_back(hwnd);
     } else if (!rearm) {
         return;
     }
@@ -151,7 +151,7 @@ void TrackCaptureWindow(HWND hwnd, bool rearm)
     // in subsequent frames despite its HWND still being listed. Re-submit on
     // reveal, even when the set of handles is unchanged. Each session picks
     // up the new generation before consuming another frame.
-    ++windowGeneration;
+    ++g_windowGeneration;
 }
 
 template<class Display = wgc::IDisplayGraphicsCaptureSession>
@@ -165,11 +165,11 @@ uint64_t SetExclusions(const wgc::GraphicsCaptureSession& session, const std::ve
     }
 }
 
-template<class Frame> constexpr bool HasFrameIteration = requires(Frame f) { f.ConfigurationIteration(); };
+template<class Frame> constexpr bool kHasFrameIteration = requires(Frame f) { f.ConfigurationIteration(); };
 
 template<class Frame> bool IsCurrentFrame(const Frame& frame, uint64_t required)
 {
-    if constexpr (HasFrameIteration<Frame>)
+    if constexpr (kHasFrameIteration<Frame>)
         return frame.ConfigurationIteration() >= required;
     else
         return false;
@@ -178,27 +178,27 @@ template<class Frame> bool IsCurrentFrame(const Frame& frame, uint64_t required)
 
 void ResetRemoteGlassSupport()
 {
-    std::lock_guard guard(supportLock);
-    ++supportRevision;
-    support.clear();
+    std::lock_guard guard(g_supportLock);
+    ++g_supportRevision;
+    g_support.clear();
 }
 
 void NoteRemoteGlass(HMONITOR monitor, bool available)
 {
-    std::lock_guard guard(supportLock);
-    ++supportRevision;
-    support[monitor] = {available, GetTickCount64()};
+    std::lock_guard guard(g_supportLock);
+    ++g_supportRevision;
+    g_support[monitor] = {available, GetTickCount64()};
 }
 
 bool RemoteGlassAvailable(HMONITOR monitor)
 {
     uint64_t revision;
     {
-        std::lock_guard guard(supportLock);
-        const auto it = support.find(monitor);
-        if (it != support.end() && (it->second.supported || GetTickCount64() - it->second.checked < 60000))
+        std::lock_guard guard(g_supportLock);
+        const auto it = g_support.find(monitor);
+        if (it != g_support.end() && (it->second.supported || GetTickCount64() - it->second.checked < 60000))
             return it->second.supported;
-        revision = supportRevision;
+        revision = g_supportRevision;
     }
     bool available = false;
     try {
@@ -212,17 +212,17 @@ bool RemoteGlassAvailable(HMONITOR monitor)
     } catch (const winrt::hresult_error&) {
         // This monitor cannot create the required session. Other displays may still work.
     }
-    std::lock_guard guard(supportLock);
-    if (revision == supportRevision)
-        support[monitor] = {available, GetTickCount64()};
+    std::lock_guard guard(g_supportLock);
+    if (revision == g_supportRevision)
+        g_support[monitor] = {available, GetTickCount64()};
     return available;
 }
 
 void ForgetCaptureWindow(HWND hwnd)
 {
-    std::lock_guard lock(windowLock);
-    if (std::erase(captureWindows, hwnd))
-        ++windowGeneration;
+    std::lock_guard lock(g_windowLock);
+    if (std::erase(g_captureWindows, hwnd))
+        ++g_windowGeneration;
 }
 
 void SetRemoteVisible(bool on) { g_remoteVisible = on; }
@@ -258,18 +258,18 @@ MonitorCapture::MonitorCapture(Gpu gpu, HMONITOR monitor, HANDLE frameEvent, boo
 
 void MonitorCapture::SyncExclusions()
 {
-    if (!isolated_ || windowGeneration_ == windowGeneration.load())
+    if (!isolated_ || windowGeneration_ == g_windowGeneration.load())
         return;
     std::vector<winrt::Windows::UI::WindowId> ids;
     {
-        std::lock_guard lock(windowLock);
-        windowGeneration_ = windowGeneration.load();
-        for (HWND hwnd : captureWindows) {
+        std::lock_guard lock(g_windowLock);
+        windowGeneration_ = g_windowGeneration.load();
+        for (HWND hwnd : g_captureWindows) {
             if (GetAncestor(hwnd, GA_ROOT) == hwnd)
                 ids.push_back({reinterpret_cast<uint64_t>(hwnd)});
         }
     }
-    if constexpr (!HasFrameIteration<wgc::Direct3D11CaptureFrame>)
+    if constexpr (!kHasFrameIteration<wgc::Direct3D11CaptureFrame>)
         throw winrt::hresult_no_interface();
     requiredIteration_ = SetExclusions(session_, ids);
     if (!waitingSince_)
@@ -400,7 +400,7 @@ ID3D11Texture2D* MonitorCapture::Acquire()
             latest = f;
         }
         // Never feed a queued frame from the previous exclusion list into the glass.
-        if (!latest || (isolated_ && (windowGeneration_ != windowGeneration.load() || !IsCurrentFrame(latest, requiredIteration_)))) {
+        if (!latest || (isolated_ && (windowGeneration_ != g_windowGeneration.load() || !IsCurrentFrame(latest, requiredIteration_)))) {
             if (latest)
                 latest.Close();
             if (waitingSince_ && GetTickCount64() - waitingSince_ >= 2000)
