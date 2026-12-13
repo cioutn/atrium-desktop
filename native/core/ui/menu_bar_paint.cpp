@@ -482,11 +482,15 @@ void MenuBar::PaintEntry(Canvas& c, const Item& it, D2D1_COLOR_F ink)
     } else if (it.key == L"#spotlight") { // a magnifier, as macOS's
         c.Glyph(L"\uE721", glyph, kMarkH, ink);
     } else if (it.key == L"#control") { // the control centre's two switches: light outlines, as macOS's
+        // Scale the original 14 x 11.2 glyph as a unit, matching ControlGlyph in Settings.
+        constexpr float kScale = kControlW / 14;
+        constexpr float kRadius = 2.35f * kScale, kKnob = 1.5f * kScale, kStroke = 1.1f * kScale;
         const float l = cx - kControlW / 2, r = cx + kControlW / 2;
-        c.Stroke(D2D1::RectF(l, mid - kMarkH / 2, r, mid - 0.9f), 2.55f, ink, 1.05f);
-        c.Stroke(D2D1::RectF(l, mid + 0.9f, r, mid + kMarkH / 2), 2.55f, ink, 1.05f);
-        c.Circle(l + 3.f, mid - 3.45f, 1.2f, ink);
-        c.Circle(r - 3.f, mid + 3.45f, 1.2f, ink);
+        const float top = mid - 5.6f * kScale, bottom = mid + 5.6f * kScale;
+        c.Stroke(D2D1::RectF(l, top, r, top + 2 * kRadius), kRadius, ink, kStroke);
+        c.Stroke(D2D1::RectF(l, bottom - 2 * kRadius, r, bottom), kRadius, ink, kStroke);
+        c.Circle(l + kRadius, top + kRadius, kKnob, ink);
+        c.Circle(r - kRadius, bottom - kRadius, kKnob, ink);
     }
 }
 

@@ -61,17 +61,17 @@ internal sealed partial class ControlGlyph : Canvas
     public ControlGlyph(double size, Color ink)
     {
         IsHitTestVisible = false;
-        double k = size / 15, h = 5.1 * k, r = 2.55 * k, knob = 1.2 * k;
+        double k = size / 14, h = 4.7 * k, r = 2.35 * k, knob = 1.5 * k;
         Width = size;
-        Height = 12 * k;
+        Height = 11.2 * k;
         var brush = new SolidColorBrush(ink);
         foreach (double top in new[] { 0.0, Height - h })
         {
-            var pill = new Rectangle { Width = size, Height = h, RadiusX = r, RadiusY = r, Stroke = brush, StrokeThickness = 1.05 * k };
+            var pill = new Rectangle { Width = size, Height = h, RadiusX = r, RadiusY = r, Stroke = brush, StrokeThickness = 1.1 * k };
             SetTop(pill, top);
             Children.Add(pill);
             var dot = new Ellipse { Width = 2 * knob, Height = 2 * knob, Fill = brush };
-            SetLeft(dot, top == 0 ? 3 * k - knob : size - 3 * k - knob);
+            SetLeft(dot, top == 0 ? r - knob : size - r - knob);
             SetTop(dot, top + h / 2 - knob);
             Children.Add(dot);
         }
