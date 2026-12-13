@@ -616,8 +616,6 @@ bool BarPainter::StatusInk(const BarScene& scene, const Readback& backdrop, cons
     const bool automatic = settings.textColor == L"auto" && !backdrop.luma.empty();
     float total = 0, width = 0;
     auto sample = [&](const std::wstring& key, const D2D1_RECT_F& plate) {
-        auto& target = motion_[key].backingTarget;
-        target = 0;
         if (!automatic || plate.right <= plate.left)
             return;
         const auto r = frame.ToArea(plate);
@@ -626,7 +624,7 @@ bool BarPainter::StatusInk(const BarScene& scene, const Readback& backdrop, cons
         const float weight = plate.right - plate.left;
         total += weight * lum;
         width += weight;
-        target = lum;
+        motion_[key].backingTarget = lum;
     };
     sample(L"#clock", scene.clock);
     for (const auto& entry : scene.extras)
