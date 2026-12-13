@@ -206,13 +206,14 @@
                                     <Grid RowSpacing="10">
                                         <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                         <TextBlock Text="Tint" Style="{StaticResource RowTitleStyle}" />
-                                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="0" Margin="-4,0,0,0">
+                                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="0" Margin="-3,0,-3,0">
                                             <StackPanel x:Name="TintSwatches" Orientation="Horizontal" />
-                                            <Button x:Name="TintButton" Style="{StaticResource IconButtonStyle}" Width="32" Height="32" CornerRadius="16"
+                                            <Button x:Name="TintButton" Style="{StaticResource IconButtonStyle}"
+                                                    MinWidth="0" MinHeight="0" Width="26" Height="26" CornerRadius="13"
                                                     AutomationProperties.Name="Custom color" ToolTipService.ToolTip="Custom color">
-                                                <Grid Width="24" Height="24">
+                                                <Grid Width="20" Height="20">
                                                     <Ellipse x:Name="TintSwatch" Stroke="{ThemeResource CardStrokeBrush}" StrokeThickness="1" />
-                                                    <FontIcon Glyph="&#xE710;" FontSize="10" Foreground="{ThemeResource InkSecondaryBrush}" />
+                                                    <FontIcon Glyph="&#xE710;" FontSize="9" Foreground="{ThemeResource InkSecondaryBrush}" />
                                                 </Grid>
                                                 <Button.Flyout>
                                                     <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterStyle="{StaticResource AtriumFlyoutStyle}">
@@ -295,13 +296,54 @@
                                         </Grid>
                                     </Border>
                                 </Canvas>
+                                <Canvas x:Name="NotifyBuoyPreview" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                        IsHitTestVisible="False" Visibility="Collapsed">
+                                    <Canvas.Clip><RectangleGeometry x:Name="NotifyBuoyClip" /></Canvas.Clip>
+                                    <Border x:Name="NotifyBuoySeaBack" Height="22" CornerRadius="11,11,0,0">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                <GradientStop Color="#00E8F4FF" Offset="0" />
+                                                <GradientStop Color="#2CE8F4FF" Offset="0.18" />
+                                                <GradientStop Color="#38F2FAFF" Offset="0.50" />
+                                                <GradientStop Color="#2CE8F4FF" Offset="0.82" />
+                                                <GradientStop Color="#00E8F4FF" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Image x:Name="NotifyBuoyIcon" Width="40" Height="40" Stretch="Uniform" />
+                                    <Border x:Name="NotifyBuoySea" Height="16" CornerRadius="8,8,0,0">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                <GradientStop Color="#00FFFFFF" Offset="0" />
+                                                <GradientStop Color="#52D9F4FF" Offset="0.18" />
+                                                <GradientStop Color="#66F5FBFF" Offset="0.50" />
+                                                <GradientStop Color="#52E8ECFF" Offset="0.82" />
+                                                <GradientStop Color="#00FFFFFF" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <Border Height="2" VerticalAlignment="Top" CornerRadius="1">
+                                            <Border.Background>
+                                                <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                                                    <GradientStop Color="#00FFFFFF" Offset="0" />
+                                                    <GradientStop Color="#99CFEFFF" Offset="0.22" />
+                                                    <GradientStop Color="#CCFFFFFF" Offset="0.50" />
+                                                    <GradientStop Color="#99E4D9FF" Offset="0.78" />
+                                                    <GradientStop Color="#00FFFFFF" Offset="1" />
+                                                </LinearGradientBrush>
+                                            </Border.Background>
+                                        </Border>
+                                    </Border>
+                                </Canvas>
                                 <Border CornerRadius="28" BorderThickness="1" BorderBrush="#1F000000" IsHitTestVisible="False" />
                             </Grid>
                         </Border>
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock x:Name="NotifyCaption" Style="{StaticResource FootnoteStyle}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                            <Button Grid.Column="1" Content="Show again" Click="OnReplayNotify" HorizontalAlignment="Right" />
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                                <Button Content="Show buoy effect" Click="OnReplayBuoy" />
+                                <Button Content="Show again" Click="OnReplayNotify" />
+                            </StackPanel>
                         </Grid>
                         <!-- Where cards come from: the chat apps one by one, then every other app -->
                         <StackPanel Margin="0,14,0,0">
@@ -775,6 +817,42 @@
                                                   Note="Show the number of unread messages on taskbar icons (WeChat, web apps and mail apps that put it in their window title)." />
                                 <local:ToggleTile x:Name="AttentionBounceSwitch" Title="Bounce on new messages" SwitchName="Bounce apps with new messages"
                                                   Toggled="OnBarContentToggled" Flat="True" Note="An app with a new message hops a few times on the taskbar." />
+                            </StackPanel>
+                            <StackPanel>
+                                <TextBlock Text="Buoy notification" Style="{StaticResource SectionStyle}" />
+                                <local:ToggleTile x:Name="MoonriseSwitch" Title="Buoy while the bar is hidden" SwitchName="Buoy notification"
+                                                  Toggled="OnMoonriseToggled" Flat="True"
+                                                  Note="An app's icon rises from a thin sea at the taskbar's screen edge like a buoy. Only while the taskbar is hidden." />
+                                <local:ToggleTile x:Name="MoonriseGameHideSwitch" Title="Hide the buoy over games"
+                                                  SwitchName="Hide the Moonrise buoy over games"
+                                                  Toggled="OnMoonriseGameHideToggled" Flat="True"
+                                                  Note="Uses the same fullscreen-game detection as the main taskbar." />
+                                <local:ToggleTile x:Name="MoonNoAutoFallSwitch" Title="Keep the buoy afloat"
+                                                  SwitchName="Keep the Moonrise buoy afloat"
+                                                  Toggled="OnMoonNoAutoFallToggled" Flat="True"
+                                                  Note="After the stable float the icon rests half-submerged, faintly visible, until you click it to open the app." />
+                                <StackPanel Style="{StaticResource FlatRowStyle}">
+                                    <TextBlock Text="Buoy quality" Style="{StaticResource RowTitleStyle}" />
+                                    <local:SegmentTrack>
+                                        <RadioButton x:Name="MoonQualityBalanced" GroupName="moonquality" Content="Balanced" Tag="balanced"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnMoonQualityChecked" />
+                                        <RadioButton x:Name="MoonQualityBest" GroupName="moonquality" Content="Best" Tag="best"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnMoonQualityChecked" />
+                                        <RadioButton x:Name="MoonQualityNone" GroupName="moonquality" Content="No effects" Tag="none"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnMoonQualityChecked" />
+                                    </local:SegmentTrack>
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource FlatRowStyle}">
+                                    <TextBlock Text="Sea edge" Style="{StaticResource RowTitleStyle}" />
+                                    <local:SegmentTrack>
+                                        <RadioButton x:Name="MoonEdgeDock" GroupName="moonedge" Content="Follow the taskbar" Tag="dock"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnMoonEdgeChecked" />
+                                        <RadioButton x:Name="MoonEdgeBottom" GroupName="moonedge" Content="Screen bottom" Tag="bottom"
+                                                     Style="{StaticResource SegmentStyle}" Checked="OnMoonEdgeChecked" />
+                                    </local:SegmentTrack>
+                                </StackPanel>
+                                <local:ToggleTile x:Name="MoonClickThroughSwitch" Title="Click through the buoy" SwitchName="Click through the buoy"
+                                                  Toggled="OnMoonClickThroughToggled" Flat="True" />
                             </StackPanel>
                             <StackPanel>
                                 <Grid>

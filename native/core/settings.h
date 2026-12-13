@@ -95,7 +95,9 @@ struct Settings {
     bool showNotifications = true;
     bool showDesktop = false;        // the Show Desktop slot at the bar's right end
     bool showRunning = true;
+    bool launchpad = true;
     bool showLaunchpad = true;       // the Launchpad entry next to the start logo
+    bool LaunchpadOnTaskbar() const { return launchpad && showLaunchpad; }
     std::wstring launchpadMaterial = L"bar"; // bar: the bar's glass | tint: the glass under a black veil
     std::wstring launchpadShortcut = L"alt+backquote"; // alt+backquote (Alt+`) | alt+l | off: what opens it from the keyboard
     std::wstring launchpadLayout = L"window"; // window: a window in the middle | fullscreen: the whole screen, as macOS
@@ -171,6 +173,15 @@ struct Settings {
     // An app asking for attention (a new message: its window or tray icon flashing) on the bar.
     bool attentionLight = true;      // its icon's plate lit white until it is opened
     bool attentionBounce = false;    // its icon hops a few times
+    // Moonrise: while the bar is hidden, an app's icon rises from a thin sea at
+    // the Dock's screen edge like a buoy. Function switches only; the numeric
+    // feel stays at the compiled defaults in BuoyTuning.
+    bool moonrise = true;
+    bool moonriseGameHide = true;
+    bool moonClickThrough = false;
+    bool moonNoAutoFall = false;      // keep a clicked-in low-float buoy afloat
+    std::wstring moonQuality = L"balanced"; // balanced | best | none
+    std::wstring moonEdge = L"dock";        // dock (follow the bar) | bottom (fixed)
     bool barBadges = true;           // unread count badges on taskbar icons
     // Three independent modules: the bar (with its popups and Atrium's notification cards), the
     // desktop widgets and Stage Manager. Any of them may run alone.

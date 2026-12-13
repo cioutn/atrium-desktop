@@ -328,8 +328,8 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             var ring = new Microsoft.UI.Xaml.Shapes.Ellipse
             {
-                Width = 28,
-                Height = 28,
+                Width = 24,
+                Height = 24,
                 Stroke = Tokens.Brush("AccentBrush"),
                 StrokeThickness = 2,
                 Opacity = 0,
@@ -337,19 +337,21 @@ public sealed partial class MainWindow : Window, IDisposable
             };
             var dot = new Microsoft.UI.Xaml.Shapes.Ellipse
             {
-                Width = 22,
-                Height = 22,
+                Width = 18,
+                Height = 18,
                 Fill = new SolidColorBrush(TintColor(rgb)),
                 Stroke = Tokens.Brush("CardStrokeBrush"),
                 StrokeThickness = 1,
             };
             var button = new Button
             {
-                Content = new Grid { Width = 28, Height = 28, Children = { dot, ring } },
+                Content = new Grid { Width = 24, Height = 24, Children = { dot, ring } },
                 Style = (Style)Application.Current.Resources["IconButtonStyle"],
-                Width = 32,
-                Height = 32,
-                CornerRadius = new CornerRadius(16),
+                MinWidth = 0,
+                MinHeight = 0,
+                Width = 26,
+                Height = 26,
+                CornerRadius = new CornerRadius(13),
             };
             AutomationProperties.SetName(button, Loc.F("Tint {0}", Loc.T(name)));
             ToolTipService.SetToolTip(button, Loc.T(name));
@@ -401,6 +403,17 @@ public sealed partial class MainWindow : Window, IDisposable
         DesktopSwitch.IsOn = CurrentSettings.ShowDesktop;
         AttentionLightSwitch.IsOn = CurrentSettings.AttentionLight;
         AttentionBounceSwitch.IsOn = CurrentSettings.AttentionBounce;
+        MoonriseSwitch.IsOn = CurrentSettings.Moonrise;
+        MoonriseGameHideSwitch.IsOn = CurrentSettings.MoonriseGameHide;
+        MoonClickThroughSwitch.IsOn = CurrentSettings.MoonClickThrough;
+        MoonNoAutoFallSwitch.IsOn = CurrentSettings.MoonNoAutoFall;
+        (CurrentSettings.MoonQuality switch
+        {
+            "best" => MoonQualityBest,
+            "none" => MoonQualityNone,
+            _ => MoonQualityBalanced,
+        }).IsChecked = true;
+        (CurrentSettings.MoonEdge == "bottom" ? MoonEdgeBottom : MoonEdgeDock).IsChecked = true;
         BarBadgesSwitch.IsOn = CurrentSettings.BarBadges;
         AutoWidthSwitch.IsOn = CurrentSettings.AutoWidth;
         UpdateWidthSliderRange();
@@ -542,6 +555,26 @@ public sealed partial class MainWindow : Window, IDisposable
         s.AttentionBounce = AttentionBounceSwitch.IsOn;
         s.BarBadges = BarBadgesSwitch.IsOn;
     });
+
+    private void OnMoonriseToggled(object sender, RoutedEventArgs e) => Set(s => s.Moonrise = MoonriseSwitch.IsOn);
+    private void OnMoonriseGameHideToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        Set(s => s.MoonriseGameHide = MoonriseGameHideSwitch.IsOn);
+    }
+    private void OnMoonNoAutoFallToggled(object sender, RoutedEventArgs e) => Set(s => s.MoonNoAutoFall = MoonNoAutoFallSwitch.IsOn);
+    private void OnMoonClickThroughToggled(object sender, RoutedEventArgs e) => Set(s => s.MoonClickThrough = MoonClickThroughSwitch.IsOn);
+    private void OnMoonQualityChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        string tag = (sender as FrameworkElement)?.Tag as string ?? "balanced";
+        Set(s => s.MoonQuality = tag is "best" or "none" ? tag : "balanced");
+    }
+    private void OnMoonEdgeChecked(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        Set(s => s.MoonEdge = (sender as FrameworkElement)?.Tag as string == "bottom" ? "bottom" : "dock");
+    }
 
     private void OnHoverRiseToggled(object sender, RoutedEventArgs e)
     {
@@ -809,6 +842,12 @@ public sealed partial class MainWindow : Window, IDisposable
             CurrentSettings.NotifyHideBody = d.NotifyHideBody;
             CurrentSettings.NotifyFullscreen = d.NotifyFullscreen;
             CurrentSettings.NotifyPlacement = d.NotifyPlacement;
+            CurrentSettings.Moonrise = d.Moonrise;
+            CurrentSettings.MoonriseGameHide = d.MoonriseGameHide;
+            CurrentSettings.MoonClickThrough = d.MoonClickThrough;
+            CurrentSettings.MoonNoAutoFall = d.MoonNoAutoFall;
+            CurrentSettings.MoonQuality = d.MoonQuality;
+            CurrentSettings.MoonEdge = d.MoonEdge;
         }
         LoadIntoControls();
         Changed();

@@ -2,6 +2,7 @@
 
 #include "localization.h"
 #include "log.h"
+#include "render/ime_glyph_data.h"
 #include "render/ui_font.h"
 #include "render/wifi_glyph.h"
 #include "shell/tray_model.h"
@@ -55,7 +56,7 @@ IconImage ReduceMask(const IconImage& mask, float sizePx)
     return IconImage(w, h, std::move(data));
 }
 
-// The coloured version also needs its invisible margins removed, without losing its RGB.
+// Measure the visible pixels and use the same bounds for painting, without losing RGB.
 IconImage TrimColor(const IconImage& source)
 {
     int l = source.width, t = source.height, r = 0, b = 0;
@@ -76,7 +77,6 @@ IconImage TrimColor(const IconImage& source)
         std::copy_n(source.Data() + (size_t(y) * source.width + l) * 4, stride, pixels.data() + (y - t) * stride);
     return IconImage(r - l, b - t, std::move(pixels));
 }
-
 // Only adapt single-tone artwork in colour mode. Even a small coloured status mark matters.
 bool IsPlainGlyph(const IconImage& icon)
 {
@@ -237,7 +237,12 @@ void MenuBar::TrayChanged()
     const bool slotsChanged = SyncAppSlots();
     if (!on_)
         return;
-    if (slotsChanged) {
+    bool resized = false;
+    for (size_t i = 0; i < appSlots_.size() && !slotsChanged && !resized; ++i) {
+        const float old = slotBitmapCache_[i].width;
+        resized = PrepareSlot(i) != old;
+    }
+    if (slotsChanged || resized) {
         hover_ = pressed_ = -1;
         HideHoverTip();
         Layout();
@@ -246,6 +251,51 @@ void MenuBar::TrayChanged()
     }
     UpdateHoverTip();
     surface_.Invalidate();
+}
+
+// DirectWrite includes side bearings in the advance and extra leading in the line box.
+// Measure the same tabular text and weight as Canvas::Text, once per layout.
+MenuBar::Label MenuBar::MeasureLabel(const std::wstring& text, float size) const
+{
+    if (text.empty())
+        return {};
+    winrt::com_ptr<IDWriteTextFormat> format;
+    winrt::com_ptr<IDWriteTextLayout> layout;
+    DWRITE_OVERHANG_METRICS over{};
+    constexpr float kWidth = 2048;
+    if (SUCCEEDED(UiTextFormat(dwrite_.get(), size * scale_, DWRITE_FONT_WEIGHT_MEDIUM, format.put()))) {
+        format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        format->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+        if (SUCCEEDED(UiTextLayout(dwrite_.get(), text, format.get(), kWidth, kHeight * scale_, layout.put())) &&
+            SUCCEEDED(layout->GetOverhangMetrics(&over)) && kWidth + over.left + over.right > 0) {
+            return {(kWidth + over.left + over.right) / scale_, size, over.left / scale_, (over.top - over.bottom) / (2 * scale_)};
+        }
+    }
+    return {MeasureUiText(dwrite_.get(), text, size * scale_, DWRITE_FONT_WEIGHT_MEDIUM) / scale_, size};
+}
+
+float MenuBar::ImeSize() const
+{
+    // The generated IME paths are centred in em units. Lowercase a has a much smaller
+    // x-height than the other marks. Size by the path while preserving its case and aspect.
+    if (const auto* glyph = ime_glyph::Find(ime_)) {
+        float y = 0;
+        for (const auto& p : glyph->cmds)
+            y = std::max({y, std::abs(p.y1), std::abs(p.y2), std::abs(p.y3)});
+        if (y > 0)
+            return kMarkH / (2 * y);
+    }
+    return 13;
+}
+
+MenuBar::Label MenuBar::MeasureClock(float size) const
+{
+        // Tabular digits advance equally, but the trailing ink of 1 and 0 differs.
+        // Keep the whole row stationary when the minute changes.
+    auto sample = clock_;
+    if (!sample.empty() && sample.back() >= L'0' && sample.back() <= L'9')
+        sample.back() = L'0';
+    return MeasureLabel(sample, size);
 }
 
 // The titles from the left, the entries from the right (DIP).
@@ -268,33 +318,44 @@ void MenuBar::Layout()
     title(L"atrium", L"Atrium", true);
     title(L"settings", Tr(L"Settings"), false);
     title(L"files", Tr(L"Files"), false);
+    titleCount_ = items_.size();
     // The entries from the right end leftwards: the reverse of kMenuBarItems' order, then the kept apps.
     float r = w - kEdge;
-    auto entry = [&](const wchar_t* id, float width) {
-        if (!Shows(id))
-            return;
-        items_.push_back({std::wstring(L"#") + id, r - width, r});
-        r -= width;
+    auto place = [&](std::wstring key, float markWidth, Label label = {}) {
+        const float left = r - markWidth - kStatusGap;
+        items_.push_back({std::move(key), left, r, label});
+        r = left;
     };
-    entry(L"clock", std::ceil(TextWidth(clock_, false)) + 2 * kTitlePad);
-    if (musicShown_)
-        entry(L"nowplaying", kSlotW);
-    entry(L"control", kSlotW);
-    entry(L"spotlight", kSlotW);
-    entry(L"network", kSlotW);
-    if (status_.battery) // the charge, then the symbol
-        entry(L"battery", kBatteryW + 5 + std::ceil(TextWidth(Percent(status_), false) * kPercentPx / kTextPx) + 2 * kTitlePad - 4);
-    if (btPresent_)
-        entry(L"bluetooth", kSlotW);
-    if (weather_.ok)
-        entry(L"weather", 18 + 4 + std::ceil(TextWidth(Degrees(weather_.temp), false)) + 2 * kTitlePad);
-    if (!ime_.empty())
-        entry(L"ime", std::max(kSlotW, std::ceil(TextWidth(ime_, false)) + 2 * kTitlePad));
-    entry(L"tray", kSlotW);
-    for (size_t i = appSlots_.size(); i-- > 0;) {
-        items_.push_back({L"#app:" + std::to_wstring(i), r - kSlotW, r});
-        r -= kSlotW;
+    constexpr float kStatusTextSize = 12; // Weather, battery and clock share a single text style.
+    if (Shows(L"clock")) {
+        const Label time = MeasureClock(kStatusTextSize);
+        place(L"#clock", time.width, time);
     }
+    if (musicShown_ && Shows(L"nowplaying"))
+        place(L"#nowplaying", 13);
+    if (Shows(L"control"))
+        place(L"#control", kControlW);
+    if (Shows(L"spotlight"))
+        place(L"#spotlight", kMarkH);
+    if (Shows(L"network"))
+        place(L"#network", !status_.airplane && (!status_.connected || status_.wifi) ? kFanR * 1.33f : kMarkH);
+    if (status_.battery && Shows(L"battery")) {
+        const Label level = MeasureLabel(Percent(status_), kStatusTextSize);
+        place(L"#battery", kBatteryW + (level.width > 0 ? kPairGap + level.width : 0), level);
+    }
+    if (btPresent_ && Shows(L"bluetooth"))
+        place(L"#bluetooth", 7);
+    if (weather_.ok && Shows(L"weather")) {
+        const Label temp = MeasureLabel(Degrees(weather_.temp), kStatusTextSize);
+        place(L"#weather", kMarkH + kPairGap + temp.width, temp);
+    }
+    // The IME glyph is centred in a fixed cell so changing case or language never moves the tray.
+    if (!ime_.empty() && Shows(L"ime"))
+        place(L"#ime", kMarkH, {kMarkH, ImeSize()});
+    if (Shows(L"tray"))
+        place(L"#tray", kMarkH);
+    for (size_t i = appSlots_.size(); i-- > 0;)
+        place(L"#app:" + std::to_wstring(i), PrepareSlot(i));
 
     auto findIndex = [&](const std::wstring& key) -> int {
         if (key.empty())
@@ -311,8 +372,15 @@ void MenuBar::Layout()
         HideHoverTip();
 }
 
+void MenuBar::PruneSlotBitmaps()
+{
+    for (size_t i = appSlots_.size(); i < slotBitmapCache_.size(); ++i)
+        surface_.ForgetImage(SlotKey(i));
+    slotBitmapCache_.resize(appSlots_.size());
+}
+
 namespace {
-    // Compare premultiplied colours to the tile at the pixel's own opacity, avoiding a rim.
+// Compare premultiplied colours to the tile at the pixel's own opacity, avoiding a rim.
 int TileDistance(const uint8_t* p, const uint8_t* bg)
 {
     int d = 0;
@@ -398,22 +466,8 @@ IconImage MenuBarMask(const IconImage& image)
 
 void MenuBar::Paint(Canvas& c)
 {
-    // Transparent: the glass's measure decides the ink, region by region (its theme's ink and wash, which
-    // Canvas switches where what is behind needs the other). Light and dark: the look decides it.
     const MenuBarStyle look = Look();
-    const bool adaptive = look == MenuBarStyle::Transparent && !c.panel;
-    const bool light = look == MenuBarStyle::Light;
-    if (!adaptive) {
-        c.ink.dark.clear();
-        c.theme = Theme::For(light);
-        c.inkDark = light ? 1.f : 0.f;
-    }
     c.halo = look == MenuBarStyle::Transparent;
-    const D2D1_COLOR_F ink = adaptive ? c.theme.text : light ? Rgba(0x000000, 0.86f) : Rgba(0xFFFFFF, 0.94f);
-    // The plate under the pointer (pressed: deeper): a light wash of the ink's opposite (white over light ink).
-    D2D1_COLOR_F plate = adaptive ? c.theme.hover : light ? Rgba(0x000000, 0.14f) : Rgba(0xFFFFFF, 0.40f);
-    if (adaptive)
-        plate.a = std::min(1.f, plate.a * 2.f);
     if (musicShown_ && musicFeed_ && Shows(L"nowplaying")) { // the bars move while the music plays
         const double dt = musicMs_ > 0 ? c.now - musicMs_ : 0;
         musicMs_ = c.now;
@@ -425,8 +479,84 @@ void MenuBar::Paint(Canvas& c)
     }
     const float w = float(rect_.right - rect_.left) / scale_;
     if (look != MenuBarStyle::Transparent) // a hairline under the bar, as macOS draws it
-        c.Fill(D2D1::RectF(0, kHeight - 0.5f, w, kHeight), 0, light ? Rgba(0x000000, 0.08f) : Rgba(0x000000, 0.35f));
-    for (size_t i = 0; i < items_.size(); ++i) {
+        c.Fill(D2D1::RectF(0, kHeight - 0.5f, w, kHeight), 0, look == MenuBarStyle::Light ? Rgba(0x000000, 0.08f) : Rgba(0x000000, 0.35f));
+    // Use the grid for voting and background correction only. Primitives and one-colour tray
+    // bitmaps must both see the same group colour, including during a transition.
+    InkField field;
+    std::swap(field, c.ink);
+    if (look != MenuBarStyle::Transparent || c.panel) {
+        c.inkDark = look == MenuBarStyle::Light ? 1.f : 0.f;
+        field.dark.clear();
+        titleInk_.set = statusInk_.set = false;
+    }
+    const float fallback = c.inkDark;
+    PaintGroup(c, field, 0, titleCount_, titleInk_);
+    c.inkDark = fallback;
+    PaintGroup(c, field, titleCount_, items_.size(), statusInk_);
+}
+
+namespace {
+
+// Feather the opposite colour into conflicting parts of the backdrop. No brush on an even field.
+void BalanceStrip(Canvas& c, const InkField& field, float left, float right, float height)
+{
+    if (field.dark.empty() || field.w <= 0 || field.h <= 0 || right <= left || field.cellX <= 0)
+        return;
+    const float step = field.cellX / c.scale;
+    const float tone = c.inkDark;
+    const auto color = [tone](float alpha) { return D2D1::ColorF(tone, tone, tone, alpha); };
+    std::vector<D2D1_GRADIENT_STOP> stops;
+    const float pad = step * 1.5f;
+    const float width = right - left + 2 * pad;
+    stops.push_back({0, color(0)});
+    float maxAlpha = 0, minAlpha = 1;
+    for (int x = std::max(0, int(left / step)); x < field.w && float(x) * step < right; ++x) {
+        const float pos = std::clamp((float(x) + 0.5f) * step, left, right);
+        const float mismatch = std::abs(tone - field.Column(x));
+        const float alpha = 0.4f * mismatch * std::abs(2 * tone - 1);
+        maxAlpha = std::max(maxAlpha, alpha);
+        minAlpha = std::min(minAlpha, alpha);
+        stops.push_back({(pos - left + pad) / width, color(alpha)});
+    }
+    stops.push_back({1, color(0)});
+    if (maxAlpha - minAlpha <= 0.01f)
+        return;
+    // Smooth one-cell changes so the sampling grid does not show up as vertical bands.
+    float previous = 0;
+    for (size_t i = 1; i + 1 < stops.size(); ++i) {
+        const float current = stops[i].color.a;
+        stops[i].color.a = (previous + 2 * current + stops[i + 1].color.a) * 0.25f;
+        previous = current;
+    }
+    c.Gradient(D2D1::RectF(left - pad, 0, right + pad, height), 0, stops, false);
+}
+
+} // namespace
+
+void MenuBar::PaintGroup(Canvas& c, const InkField& field, size_t begin, size_t end, InkFade& fade)
+{
+    if (begin == end)
+        return;
+    const bool adaptive = Look() == MenuBarStyle::Transparent && !c.panel;
+    if (adaptive) {
+        const float left = std::min(items_[begin].left, items_[end - 1].left);
+        const float right = std::max(items_[begin].right, items_[end - 1].right);
+        const float share = field.DarkFraction(left * c.scale, right * c.scale, c.inkDark);
+        // Keep the previous choice until a clear majority wants the other one.
+        const bool dark = !fade.set ? share >= 0.5f : fade.to > 0 ? share >= 0.4f : share > 0.6f;
+        fade.Target(dark ? 1.f : 0.f, c.now);
+        c.inkDark = fade.Value(c.now);
+        if (fade.Moving(c.now))
+            c.Continue();
+        BalanceStrip(c, field, left, right, kHeight);
+    }
+    c.theme = Theme::Mix(c.inkDark);
+    const bool light = c.inkDark > 0.5f;
+    const D2D1_COLOR_F ink = adaptive ? c.theme.text : light ? Rgba(0x000000, 0.86f) : Rgba(0xFFFFFF, 0.94f);
+    D2D1_COLOR_F plate = adaptive ? c.theme.hover : light ? Rgba(0x000000, 0.14f) : Rgba(0xFFFFFF, 0.40f);
+    if (adaptive)
+        plate.a = std::min(1.f, plate.a * 2.f);
+    for (size_t i = begin; i < end; ++i) {
         const Item& it = items_[i];
         const float hot = int(i) == pressed_ ? 1.f : int(i) == hover_ ? 0.6f : 0.f;
         if (hot > 0) { // grey under the pointer, deeper while pressed
@@ -459,7 +589,7 @@ float MenuBar::PrepareSlot(size_t slot)
     const bool useMask = monochrome_ || IsPlainGlyph(*source);
     const IconImage trimmed = useMask ? MenuBarMask(*source) : TrimColor(*source);
     if (!trimmed.Empty()) {
-        const float fit = std::min(kAppPx / trimmed.height, 1.5f * kAppPx / trimmed.width);
+        const float fit = std::min(kAppH / trimmed.height, 1.5f * kAppH / trimmed.width);
         cache.width = trimmed.width * fit;
         cache.height = trimmed.height * fit;
         if (useMask)
@@ -494,6 +624,12 @@ void MenuBar::PaintEntry(Canvas& c, const Item& it, D2D1_COLOR_F ink)
 {
     const float mid = kHeight / 2, cx = (it.left + it.right) / 2;
     const D2D1_RECT_F all = D2D1::RectF(it.left, 0, it.right, kHeight), glyph = D2D1::RectF(cx - 9, mid - 9, cx + 9, mid + 9);
+    const float left = it.left + kStatusGap / 2;
+    auto label = [&](const std::wstring& text, float x) {
+        const auto& m = it.label;
+        if (m.width > 0)
+            c.Text(text, D2D1::RectF(x + m.dx, m.dy, x + m.width + kStatusGap / 2, kHeight + m.dy), m.size, ink, DWRITE_FONT_WEIGHT_MEDIUM);
+    };
     D2D1_COLOR_F faint = ink;
     faint.a *= 0.45f;
     if (it.key.starts_with(L"#app:"))
@@ -505,44 +641,47 @@ void MenuBar::PaintEntry(Canvas& c, const Item& it, D2D1_COLOR_F ink)
     else if (it.key == L"#files")
         c.Text(Tr(L"Files"), all, kTextPx, ink, DWRITE_FONT_WEIGHT_NORMAL, 1);
     else if (it.key == L"#clock")
-        c.Text(clock_, all, kTextPx, ink, DWRITE_FONT_WEIGHT_NORMAL, 1);
+        label(clock_, left);
     else if (it.key == L"#ime")
-        c.ImeGlyph(ime_, all, kTextPx, ink, DWRITE_FONT_WEIGHT_MEDIUM);
+        c.ImeGlyph(ime_, all, it.label.size, ink, DWRITE_FONT_WEIGHT_MEDIUM);
     else if (it.key == L"#bluetooth")
-        c.Glyph(L"\uE702", glyph, kGlyphPx, btOn_ ? ink : faint);
+        c.Glyph(L"\uE702", glyph, kMarkH, btOn_ ? ink : faint);
     else if (it.key == L"#weather") {
-        const float l = it.left + kTitlePad;
-        PaintWeatherSymbol(c, weather_.code, weather_.day, l + 9, mid, 16, ink);
-        c.Text(Degrees(weather_.temp), D2D1::RectF(l + 22, 0, it.right, kHeight), kTextPx, ink);
+        PaintWeatherSymbol(c, weather_.code, weather_.day, left + kMarkH / 2, mid, kMarkH, ink);
+        label(Degrees(weather_.temp), left + kMarkH + kPairGap);
     } else if (it.key == L"#network") {
         if (status_.airplane)
-            c.Glyph(L"\uE709", glyph, kGlyphPx, ink);
+            c.Glyph(L"\uE709", glyph, kMarkH, ink);
         else if (status_.connected && !status_.wifi)
-            c.Glyph(L"\uE839", glyph, kGlyphPx, ink);
+            c.Glyph(L"\uE839", glyph, kMarkH, ink);
         else
-            c.WifiFan(cx, mid, kFanR, status_.connected ? WifiSteps(status_.signal) : 0, ink);
+            c.WifiFan(cx, mid - 0.01425f * kFanR, kFanR, status_.connected ? WifiSteps(status_.signal) : 0, ink);
     } else if (it.key == L"#battery") {
         // As macOS with its percentage shown: "68%", then the symbol.
-        const float right = it.right - kTitlePad + 2;
-        c.Battery(D2D1::RectF(right - kBatteryW, mid - kBatteryW / 4, right, mid + kBatteryW / 4), status_.batteryPercent, status_.charging, ink);
-        c.Text(Percent(status_), D2D1::RectF(it.left, 0, right - kBatteryW - 5, kHeight), kPercentPx, ink, DWRITE_FONT_WEIGHT_MEDIUM, 2);
+        const float right = it.right - kStatusGap / 2;
+        c.Battery(D2D1::RectF(right - kBatteryW, mid - kMarkH / 2, right, mid + kMarkH / 2), status_.batteryPercent, status_.charging, ink);
+        label(Percent(status_), left);
     } else if (it.key == L"#tray") { // the bar's tray entry, pointing down to its panel
-        c.Glyph(L"\uE70D", glyph, kGlyphPx - 2, ink);
+        c.Glyph(L"\uE70D", glyph, kMarkH, ink);
     } else if (it.key == L"#nowplaying") { // the bar's five bars (BarExtrasPainter::DrawMusic), in the menu bar's ink
-        const float side = 16, bar = side * 0.11f, gap = side * 0.0925f;
+        const float side = kMarkH, bar = side * 0.11f, gap = side * 0.0925f;
         float x = cx - (float(MusicBars::kCount) * bar + float(MusicBars::kCount - 1) * gap) / 2;
         for (size_t i = 0; i < MusicBars::kCount; ++i, x += bar + gap) {
             const float h = std::max(bar, side * musicBars_.Height(i));
             c.Fill(D2D1::RectF(x, mid - h / 2, x + bar, mid + h / 2), bar / 2, ink);
         }
     } else if (it.key == L"#spotlight") { // a magnifier, as macOS's
-        c.Glyph(L"\uE721", glyph, kGlyphPx - 1, ink);
+        c.Glyph(L"\uE721", glyph, kMarkH, ink);
     } else if (it.key == L"#control") { // the control centre's two switches: light outlines, as macOS's
-        const float l = cx - 7, r = cx + 7;
-        c.Stroke(D2D1::RectF(l, mid - 5.6f, r, mid - 0.9f), 2.35f, ink, 1.1f);
-        c.Stroke(D2D1::RectF(l, mid + 0.9f, r, mid + 5.6f), 2.35f, ink, 1.1f);
-        c.Circle(l + 2.35f, mid - 3.25f, 1.5f, ink);
-        c.Circle(r - 2.35f, mid + 3.25f, 1.5f, ink);
+        // Scale the original 14 x 11.2 glyph as a unit, matching ControlGlyph in Settings.
+        constexpr float kScale = kControlW / 14;
+        constexpr float kRadius = 2.35f * kScale, kKnob = 1.5f * kScale, kStroke = 1.1f * kScale;
+        const float l = cx - kControlW / 2, r = cx + kControlW / 2;
+        const float top = mid - 5.6f * kScale, bottom = mid + 5.6f * kScale;
+        c.Stroke(D2D1::RectF(l, top, r, top + 2 * kRadius), kRadius, ink, kStroke);
+        c.Stroke(D2D1::RectF(l, bottom - 2 * kRadius, r, bottom), kRadius, ink, kStroke);
+        c.Circle(l + kRadius, top + kRadius, kKnob, ink);
+        c.Circle(r - kRadius, bottom - kRadius, kKnob, ink);
     }
 }
 

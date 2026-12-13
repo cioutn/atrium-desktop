@@ -217,6 +217,14 @@ void ReadModuleSettingsJson(const json::JsonObject& o, Settings& s)
     flag(L"notifyDingTalk", s.notifyDingTalk);
     flag(L"attentionLight", s.attentionLight);
     flag(L"attentionBounce", s.attentionBounce);
+    flag(L"moonrise", s.moonrise);
+    flag(L"moonriseGameHide", s.moonriseGameHide);
+    flag(L"moonClickThrough", s.moonClickThrough);
+    flag(L"moonNoAutoFall", s.moonNoAutoFall);
+    if (o.HasKey(L"moonQuality") && o.GetNamedValue(L"moonQuality").ValueType() == json::JsonValueType::String)
+        s.moonQuality = std::wstring(o.GetNamedString(L"moonQuality"));
+    if (o.HasKey(L"moonEdge") && o.GetNamedValue(L"moonEdge").ValueType() == json::JsonValueType::String)
+        s.moonEdge = std::wstring(o.GetNamedString(L"moonEdge"));
     flag(L"barBadges", s.barBadges);
     flag(L"bar", s.bar);
     flag(L"widgets", s.widgets);
@@ -292,6 +300,7 @@ void ReadExtrasSettingsJson(const json::JsonObject& o, Settings& s)
         if (o.HasKey(k) && o.GetNamedValue(k).ValueType() == json::JsonValueType::String)
             v = std::wstring(o.GetNamedString(k));
     };
+    flag(L"launchpad", s.launchpad);
     flag(L"showLaunchpad", s.showLaunchpad);
     str(L"launchpadMaterial", s.launchpadMaterial);
     str(L"launchpadLayout", s.launchpadLayout);
@@ -452,6 +461,7 @@ void WriteExtrasJson(const json::JsonObject& o, const Settings& s)
 {
     auto flag = [&](const wchar_t* k, bool v) { o.SetNamedValue(k, json::JsonValue::CreateBooleanValue(v)); };
     auto str = [&](const wchar_t* k, const std::wstring& v) { o.SetNamedValue(k, json::JsonValue::CreateStringValue(v)); };
+    flag(L"launchpad", s.launchpad);
     flag(L"showLaunchpad", s.showLaunchpad);
     str(L"launchpadMaterial", s.launchpadMaterial);
     str(L"launchpadLayout", s.launchpadLayout);
@@ -519,6 +529,12 @@ void WriteSystemJson(const json::JsonObject& o, const Settings& s)
     flag(L"notifyDingTalk", s.notifyDingTalk);
     flag(L"attentionLight", s.attentionLight);
     flag(L"attentionBounce", s.attentionBounce);
+    flag(L"moonrise", s.moonrise);
+    flag(L"moonriseGameHide", s.moonriseGameHide);
+    flag(L"moonClickThrough", s.moonClickThrough);
+    flag(L"moonNoAutoFall", s.moonNoAutoFall);
+    str(L"moonQuality", s.moonQuality);
+    str(L"moonEdge", s.moonEdge);
     flag(L"barBadges", s.barBadges);
     flag(L"bar", s.bar);
     flag(L"widgets", s.widgets);
@@ -642,6 +658,10 @@ void Settings::Clamp()
     c(iconSpacing, 2, 40, d.iconSpacing);
     c(magnify, 1, 2, d.magnify);
     c(notifyTimeout, 3, 30, d.notifyTimeout);
+    if (moonQuality != L"best" && moonQuality != L"none")
+        moonQuality = L"balanced";
+    if (moonEdge != L"bottom")
+        moonEdge = L"dock";
     c(taskbarAppVolumeStep, 1, 20, d.taskbarAppVolumeStep);
     taskbarAppVolumeStep = std::round(taskbarAppVolumeStep);
     c(nearEnter, 2, 160, d.nearEnter);

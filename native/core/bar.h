@@ -176,6 +176,7 @@ public:
     // Unhooks stacking WinEvent hooks, kills input timers, and tears down any AppBar registration
     // before retiring/draining a bar.
     void DetachInput();
+    void ReleaseAppBar();
     static constexpr double kInsetDip = 14;
 
     std::function<IconImage(const std::wstring& key, int px)> iconProvider;
@@ -225,6 +226,8 @@ public:
     std::function<void()> onInteract = [] {}; // this display owns the next popup
     std::function<void()> onItemsChanged = [] {}; // keep an open preview filtered after a window crosses displays
     std::function<void()> onTuckChanged = [] {};  // auto-hide tucked the bar away or brought it up
+    std::function<void()> onShown = [] {};        // the bar is on screen again
+    std::function<void(const std::wstring& key)> onAttentionRise; // an app's attention lit while hidden
     std::function<void()> onDropLayoutChanged = [] {}; // drop target rect, visibility, or tuck changed
 
 private:

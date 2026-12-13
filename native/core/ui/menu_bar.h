@@ -104,6 +104,7 @@ public:
     bool OwnsSources() const { return ownsSources_; }
     // Displays, scaling or the work area changed: placed again.
     void RefreshDisplays();
+    void ReleaseAppBar();
     void OnTaskbarCreated();
     void SetStatus(const SystemStatus& status);
     void SetIme(const std::wstring& glyph);
@@ -143,38 +144,50 @@ public:
 
 private:
     friend struct MenuBarTestAccess;
+    struct Label {
+        float width = 0, size = 0, dx = 0, dy = 0; // visible width, em size and offset to centre the ink
+    };
     struct Item {
         std::wstring key; // left: "#atrium", "#settings", "#files"; right: "#ime", "#weather", "#bluetooth", ...
-        float left = 0, right = 0; // DIP
+        float left = 0, right = 0; // DIP, including half of each neighbouring gap
+        Label label{};
     };
     struct AppSlot {
         size_t appIndex = 0;
         std::shared_ptr<const TrayIcon> tray;
     };
+    // Detailed application marks need slightly more room than the simple system symbols.
+    static constexpr float kAppH = 13.5f;
     struct SlotBitmapCache {
         IconImage source, mask, color;
-        float width = 14, height = 14;
+        float width = kAppH, height = kAppH;
         uint64_t version = 0;
     };
 
     static constexpr UINT kMsgWeather = WM_APP + 1;
     static constexpr UINT kMsgIcons = WM_APP + 2;
     static constexpr UINT kMsgRadio = WM_APP + 3;
-    static constexpr float kHeight = 24, kTextPx = 13, kTitlePad = 9, kEdge = 10, kSlotW = 30, kPlateInset = 2.5f, kPlateR = 5;
-    static constexpr float kGlyphPx = 14, kFanR = 10, kBatteryW = 24, kPercentPx = 12, kAppPx = 14;
+    static constexpr float kHeight = 24, kTextPx = 13, kTitlePad = 9, kEdge = 10, kPlateInset = 2.5f, kPlateR = 5;
+    // Status entries share an ink height and edge-to-edge gap, not a centre-to-centre pitch.
+    static constexpr float kMarkH = 12, kStatusGap = 16, kPairGap = 5;
+    static constexpr float kBatteryW = kMarkH * 1.8f, kFanR = kMarkH / 1.0285f, kControlW = 15;
     static constexpr float kTipFontPx = 12, kTipPadX = 10, kTipPadY = 5, kTipMinH = 24, kTipRadius = 7;
 
     static void CALLBACK ForegroundEvent(HWINEVENTHOOK, DWORD, HWND, LONG idObject, LONG, DWORD, DWORD);
     static void SyncForegroundHooks();
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& result);
-    bool HandleAppBarNotice(WPARAM w);
+    bool HandleAppBarNotice(WPARAM w, LPARAM l);
     bool HandleStateMessage(UINT m, WPARAM w, LPARAM l);
     bool MouseMessage(UINT m, POINT pt);
     bool TimerMessage(WPARAM w);
     void ScheduleClockTimer();
     void Paint(Canvas& c);
+    void PaintGroup(Canvas& c, const InkField& field, size_t begin, size_t end, InkFade& fade);
     void PaintEntry(Canvas& c, const Item& it, D2D1_COLOR_F ink);
     void Layout();
+    Label MeasureClock(float size) const;
+    Label MeasureLabel(const std::wstring& text, float size) const;
+    float ImeSize() const;
     float PrepareSlot(size_t slot);
     HMONITOR ResolveMonitor(MONITORINFO& mi) const;
     void Place(bool reRegister = false);
@@ -195,6 +208,7 @@ private:
     void WeatherChanged(); // a new reading from the weather source
     void StopRadios();
     void LoadAppIcons(); // the kept apps' icons, read on the thread pool
+    void PruneSlotBitmaps();
     int ItemAt(POINT px) const;
     bool SyncAppSlots();
     std::shared_ptr<const TrayIcon> TrayForSlot(size_t slot) const;
@@ -216,6 +230,7 @@ private:
     bool shown_ = false; // on screen (not stepped aside for a full-screen app)
     bool steppedAside_ = false;
     bool revealed_ = false;
+    HWND shellFullscreenHwnd_ = nullptr;
     EdgeDwellState edgeDwell_;
     ULONGLONG leftAt_ = 0;
     std::map<HWND, std::pair<int, ULONGLONG>> raises_;
@@ -229,6 +244,8 @@ private:
     HMONITOR monitor_ = nullptr;
     float scale_ = 1;
     std::vector<Item> items_;
+    size_t titleCount_ = 0;
+    InkFade titleInk_{.durationMs = kStatusInkFadeMs}, statusInk_{.durationMs = kStatusInkFadeMs};
     int pressed_ = -1; // the entry held down
     int hover_ = -1;   // the entry under the pointer (a grey plate answers it)
     bool tracking_ = false;
