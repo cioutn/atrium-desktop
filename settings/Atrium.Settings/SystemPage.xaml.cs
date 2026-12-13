@@ -132,7 +132,13 @@ public sealed partial class SystemPage : UserControl
 
     private void UpdateGlass(BarSettings s)
     {
-        LiveGlass.Visibility = s.RemoteVisible ? Visibility.Visible : Visibility.Collapsed;
+        var visibility = s.RemoteVisible ? Visibility.Visible : Visibility.Collapsed;
+        if (LiveGlass.Visibility != visibility)
+        {
+            LiveGlass.Visibility = visibility;
+            // ResponsiveGrid skips collapsed children during measure. Reflow the row when the tile enters or leaves it.
+            (LiveGlass.Parent as ResponsiveGrid)?.InvalidateMeasure();
+        }
         bool enabled = _support is { Available: > 0 };
         _syncingGlass = true;
         try
